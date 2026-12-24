@@ -394,6 +394,14 @@ class TestSchemaMetadata:
 class TestSchemaSerialization:
     """Tests for dump behavior: aliases and unset-field stripping."""
 
+    def test_json_schema_definition_names(self) -> None:
+        """Test the `$defs` names of `Schema`'s own JSON Schema, which come from the alias names."""
+        definitions: dict[str, Any] = Schema.model_json_schema()["$defs"]
+
+        assert sorted(definitions) == snapshot(
+            ["DataType", "Reference", "Schema", "SchemaOrRefType"]
+        )
+
     def test_empty_schema(self) -> None:
         """Test empty schema dumps to empty dict."""
         schema = Schema()

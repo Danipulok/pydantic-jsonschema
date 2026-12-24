@@ -77,13 +77,15 @@ from ._type_keywords import unpinned_keywords
 from ._utils import make_union, produces_all_of_model, unwrap
 
 __all__ = [
+    "FormatName",
+    "FormatType",
     "SchemaConverter",
     "to_model",
 ]
 
 # Type aliases
 type Ref = str  # Reference path like "#/$defs/User"
-type SchemaHash = str  # Schema cache key (JSON hash)
+type _SchemaHashType = str  # Schema cache key (JSON hash)
 type FormatName = str  # Format name like "date-time", "uuid"
 type AnnotationType = Any  # `type`, `Annotated`, `Union`, `Literal`, `ForwardRef`, etc.
 type PythonType = Any  # Anything that Pydantic supports
@@ -204,7 +206,7 @@ class SchemaConverter:
         """Drop what the last conversion filled: a `$ref` means another def in each document."""
         self._defs_cache: dict[Ref, Schema] = {}
         self._def_names: dict[Ref, str] = {}  # Ref -> `$defs` name declaring its schema
-        self._models_cache: dict[SchemaHash, type[BaseModel]] = {}
+        self._models_cache: dict[_SchemaHashType, type[BaseModel]] = {}
         self._resolution_path: list[str] = []  # Track path for error reporting
         self._pointer_tokens: list[str] = []  # Raw JSON Pointer tokens for the same nodes
         self._applicators: list[Applicator] = []
@@ -215,7 +217,7 @@ class SchemaConverter:
     def _hash_schema(
         schema: Schema,
         /,
-    ) -> SchemaHash:
+    ) -> _SchemaHashType:
         """Get cache key for schema.
 
         :param schema: Schema to hash.
@@ -227,7 +229,7 @@ class SchemaConverter:
         self,
         schema: Schema,
         /,
-    ) -> SchemaHash:
+    ) -> _SchemaHashType:
         """Build the model cache key for a schema at the node currently being converted.
 
         Without rules a schema converts the same way wherever it is declared, so one entry per
@@ -255,7 +257,7 @@ class SchemaConverter:
         :param schema: Schema about to be converted.
         :returns: Cache key: the schema hash, prefixed with the node's pointer when rules run.
         """
-        schema_hash: SchemaHash = self._hash_schema(schema)
+        schema_hash: _SchemaHashType = self._hash_schema(schema)
         if not self._rules:
             return schema_hash
 

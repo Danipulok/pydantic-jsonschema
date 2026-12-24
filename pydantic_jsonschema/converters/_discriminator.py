@@ -14,7 +14,7 @@ from ._utils import unwrap
 
 __all__ = ["discriminator_property"]
 
-type TagType = str | int | None  # Scalar discriminator tag value (`bool` is an `int`)
+type _TagType = str | int | None  # Scalar discriminator tag value (`bool` is an `int`)
 
 
 def discriminator_property(
@@ -37,7 +37,7 @@ def discriminator_property(
     branch_count: int = len(one_of_schemas)
 
     # Collect each branch's tag value per property name.
-    tags_by_property: dict[str, list[TagType]] = {}
+    tags_by_property: dict[str, list[_TagType]] = {}
     for branch in one_of_schemas:
         branch_schema = _resolve_branch_schema(branch, defs_cache=defs_cache)
         # An untyped branch converts to `Any`, which Pydantic rejects as a tagged variant.
@@ -90,7 +90,7 @@ def _branch_tag_values(
     /,
     *,
     required: set[str],
-) -> dict[str, TagType]:
+) -> dict[str, _TagType]:
     """Map each required single-constant property of a branch to its tag value.
 
     Only scalar constants (`str` / `int` / `bool` / `None`) are eligible tags:
@@ -100,7 +100,7 @@ def _branch_tag_values(
     :param required: The branch's `required` property names.
     :returns: Mapping of property name to its constant tag value.
     """
-    tags: dict[str, TagType] = {}
+    tags: dict[str, _TagType] = {}
     for name, prop in properties.items():
         if name not in required or isinstance(prop, Reference):
             continue
