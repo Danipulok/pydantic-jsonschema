@@ -37,7 +37,7 @@ jobs:
       # `uv lock --upgrade` refreshes the whole transitive tree. `tool.uv.exclude-newer` ("7 days")
       #  still applies, so nothing inside the supply-chain quarantine window is pulled in.
       - name: Upgrade lockfile
-        run: uv lock --upgrade
+        run: just lock-upgrade
 
       # `GITHUB_TOKEN` cannot open a mergeable PR here, in either configuration. Its plain push
       #  writes an unsigned commit and `main` requires verified signatures (#124:
