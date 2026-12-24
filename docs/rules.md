@@ -125,6 +125,7 @@ span = Span(
     start=1,
     end=5,
 )
+
 print(span.model_dump())
 #> {'start': 1, 'end': 5}
 
@@ -200,6 +201,7 @@ user = User(
     contact="User@Example.COM",
     note="Kept",
 )
+
 print(user.contact)
 #> user@example.com
 print(user.note)

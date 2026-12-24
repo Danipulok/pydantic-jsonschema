@@ -29,6 +29,7 @@ class TestOneOf:
                 "required": ["value"],
             }
         )
+
         model = to_model(schema)
 
         # `1.5` is not a valid integer, so it matches only the `number` branch.
@@ -58,6 +59,7 @@ class TestOneOf:
                 "required": ["value"],
             }
         )
+
         model = to_model(schema)
 
         with pytest.raises(ValidationError) as exc_info:
@@ -114,6 +116,7 @@ class TestOneOf:
                 },
             }
         )
+
         model = to_model(schema)
 
         leaf = model.model_validate({"tree": {"value": 1, "next": None}})

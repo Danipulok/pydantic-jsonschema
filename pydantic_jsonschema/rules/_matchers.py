@@ -149,6 +149,7 @@ class ByPath(Matcher):
             f"`ByPath` takes a JSON Pointer starting with `/`, got {self.pointer!r}. "
             f"Did you mean {suggestion!r}? This is the form `MatchContext.path` reports."
         )
+
         raise ValueError(msg)
 
     @override

@@ -4,6 +4,7 @@ See: https://json-schema.org/draft/2020-12/json-schema-core#section-10.3.2.2
 """
 
 import re
+from dataclasses import dataclass
 from typing import override
 
 from pydantic import GetJsonSchemaHandler, TypeAdapter
@@ -12,6 +13,12 @@ from pydantic.json_schema import JsonSchemaValue
 from ._base import AnnotationType, ObjectApplicator
 
 __all__ = ["PatternProperties"]
+
+
+@dataclass(frozen=True, slots=True)
+class _CompiledBranch:
+    pattern: re.Pattern[str]
+    adapter: TypeAdapter[AnnotationType]
 
 
 class PatternProperties(ObjectApplicator):
@@ -35,16 +42,19 @@ class PatternProperties(ObjectApplicator):
         """
         super().__init__()
         self._branches: dict[str, AnnotationType] = dict(branches)
-        self._compiled: list[tuple[re.Pattern[str], TypeAdapter[AnnotationType]]] | None = None
+        self._compiled: list[_CompiledBranch] | None = None
 
-    def _get_compiled(self) -> list[tuple[re.Pattern[str], TypeAdapter[AnnotationType]]]:
+    def _get_compiled(self) -> list[_CompiledBranch]:
         """Compile the patterns and build the value adapters on first use (caches across calls).
 
-        :returns: A list of `(compiled regex, value adapter)` pairs.
+        :returns: Each compiled regex with its value adapter.
         """
         if self._compiled is None:
             self._compiled = [
-                (re.compile(pattern), self._build_adapter(branch))
+                _CompiledBranch(
+                    pattern=re.compile(pattern),
+                    adapter=self._build_adapter(branch),
+                )
                 for pattern, branch in self._branches.items()
             ]
         return self._compiled
@@ -58,8 +68,8 @@ class PatternProperties(ObjectApplicator):
         """Return the `patternProperties` keyword fragment for the dumped JSON Schema."""
         return {
             "patternProperties": {
-                pattern.pattern: self._branch_schema(adapter, handler=handler)
-                for pattern, adapter in self._get_compiled()
+                compiled.pattern.pattern: self._branch_schema(compiled.adapter, handler=handler)
+                for compiled in self._get_compiled()
             }
         }
 
@@ -90,10 +100,10 @@ class PatternProperties(ObjectApplicator):
         *,
         value: AnnotationType,
     ) -> None:
-        for pattern, adapter in self._get_compiled():
+        for compiled in self._get_compiled():
             # ECMA-262 `patternProperties` is unanchored; `re.search` matches anywhere.
-            if not pattern.search(str(name)):
+            if not compiled.pattern.search(str(name)):
                 continue
-            if not self._validates(adapter, value=value):
+            if not self._validates(compiled.adapter, value=value):
                 msg = f"Property `{name}` does not satisfy its `patternProperties` schema"
                 raise ValueError(msg)

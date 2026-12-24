@@ -26,6 +26,7 @@ user = User(
     username="alice",
     email="alice@example.com",
 )
+
 print(user.username)
 #> alice
 ```
@@ -222,6 +223,7 @@ post = Post(
     title="Hello World",
     views=100,
 )
+
 print(post.title)
 #> Hello World
 ```
@@ -561,6 +563,7 @@ person = Person(
         country="USA",
     ),
 )
+
 print(type(person.address) is Address)
 #> True
 ```
@@ -603,6 +606,7 @@ user = User(
     age=25,
     score=4.5,
 )
+
 print(user.score)
 #> 4.5
 
@@ -658,6 +662,7 @@ data = Flexible(
     name="Alice",
     age=30,
 )
+
 print(data.age)
 #> 30
 ```
@@ -709,6 +714,7 @@ converter = SchemaConverter(
     formats={},
     rules=[],
 )
+
 schema = Schema.model_validate({})
 
 Model = converter.convert_schema(schema, model_name="SpecificName")

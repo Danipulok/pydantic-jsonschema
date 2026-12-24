@@ -42,6 +42,7 @@ loose_user = LooseUser(
     email="not-an-email",
     id="not-a-uuid",
 )
+
 print(loose_user.email)
 #> not-an-email
 
@@ -57,6 +58,7 @@ strict_user = StrictUser(
     email="alice@example.com",
     id="550e8400-e29b-41d4-a716-446655440000",
 )
+
 print(type(strict_user.id).__name__)
 #> UUID
 
@@ -172,6 +174,7 @@ checkout = Checkout(
     card="4111111111111111",
     color="#ff5733",
 )
+
 print(type(checkout.color).__name__)
 #> Color
 ```

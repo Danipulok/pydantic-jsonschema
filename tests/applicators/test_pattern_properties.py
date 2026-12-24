@@ -22,6 +22,7 @@ class TestPatternProperties:
         schema = Schema.model_validate(
             {"type": "object", "patternProperties": {"^x-": {"type": "integer"}}}
         )
+
         model = to_model(schema)
 
         # `x-count` matches and validates; `name` does not match -> ignored.
@@ -56,6 +57,7 @@ class TestPatternProperties:
                 "patternProperties": {"^meta_": {"type": "string", "minLength": 2}},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"id": 1, "meta_x": "ab"}).model_dump() == snapshot(
@@ -91,6 +93,7 @@ class TestPatternProperties:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"p1": {"k": 1}}).model_dump() == snapshot({"p1": {"k": 1}})

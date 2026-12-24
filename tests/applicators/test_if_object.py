@@ -107,6 +107,7 @@ class TestIfObject:
         schema = Schema.model_validate(
             {"type": "object", "properties": {"a": field_schema}, "required": ["a"]}
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": valid}).model_dump() == {"a": valid}
@@ -125,6 +126,7 @@ class TestIfObject:
                 "required": ["a"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1}).model_dump() == snapshot({"a": 1})
@@ -154,6 +156,7 @@ class TestIfObject:
                 "required": ["v"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"v": "s"}).model_dump() == snapshot({"v": "s"})
@@ -195,6 +198,7 @@ class TestIfObject:
                 "required": ["v"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"v": 6}).model_dump() == snapshot({"v": 6})
@@ -227,6 +231,7 @@ class TestIfObject:
                 "required": ["a"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": {property_name: "v"}}).model_dump() == {
@@ -265,6 +270,7 @@ class TestIfObject:
         schema = Schema.model_validate(
             {"type": "object", "properties": {"a": {"required": ["y"]}}, "required": ["a"]}
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 5}).model_dump() == snapshot({"a": 5})
@@ -301,6 +307,7 @@ class TestIfObject:
                 "properties": {"root": {"$ref": "#/$defs/Node"}},
             }
         )
+
         model = to_model(schema)
 
         nested = {"root": {"value": 1, "child": {"value": 2}}}
@@ -321,6 +328,7 @@ class TestIfObject:
         missing = [
             error["loc"][-1] for error in dump_errors(exc_info.value) if error["type"] == "missing"
         ]
+
         assert missing == ["value"]
 
     def test_object_keywords_recursive_dict_def(self) -> None:
@@ -338,6 +346,7 @@ class TestIfObject:
                 "required": ["t"],
             }
         )
+
         model = to_model(schema)
 
         nested: SchemaRaw = {"t": {"abc": {"de": {}}}}

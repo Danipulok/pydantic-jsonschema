@@ -38,6 +38,7 @@ class TestComposition:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -45,6 +46,7 @@ class TestComposition:
             name="Alice",
             age=30,
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "name": "Alice",
@@ -76,6 +78,7 @@ class TestComposition:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -83,6 +86,7 @@ class TestComposition:
             id=1,
             name="Test",
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "id": 1,
@@ -112,6 +116,7 @@ class TestComposition:
             },
             "required": ["combined"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -137,6 +142,7 @@ class TestComposition:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -144,6 +150,7 @@ class TestComposition:
             name="Alice",
             age=30,
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "name": "Alice",
@@ -179,6 +186,7 @@ class TestComposition:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -187,6 +195,7 @@ class TestComposition:
             age=30,
             email="alice@example.com",
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "name": "Alice",
@@ -209,6 +218,7 @@ class TestComposition:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -233,6 +243,7 @@ class TestComposition:
             },
             "required": ["multi_value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -259,6 +270,7 @@ class TestComposition:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -299,6 +311,7 @@ class TestComposition:
             },
             "required": ["item"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -330,6 +343,7 @@ class TestComposition:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -353,6 +367,7 @@ class TestComposition:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -387,6 +402,7 @@ class TestComposition:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -434,6 +450,7 @@ class TestComposition:
             },
             "required": ["item"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -454,6 +471,7 @@ class TestCompositionWithSiblingType:
             "type": "number",
             "anyOf": [{"minimum": 0, "maximum": 10}, {"minimum": 100}],
         }
+
         model = to_model(Schema.model_validate(schema_raw))
 
         assert model(5).model_dump() == snapshot(5)  # type: ignore[call-arg]
@@ -477,6 +495,7 @@ class TestCompositionWithSiblingType:
             "type": "number",
             "anyOf": [{"minimum": 0, "maximum": 10}, {"minimum": 100}],
         }
+
         model = to_model(Schema.model_validate(schema_raw))
 
         with pytest.raises(ValidationError):
@@ -488,6 +507,7 @@ class TestCompositionWithSiblingType:
             "type": ["integer", "string"],
             "anyOf": [{"minimum": 0}, {"minLength": 1}],
         }
+
         model = to_model(Schema.model_validate(schema_raw))
 
         assert model(5).model_dump() == snapshot(5)  # type: ignore[call-arg]
@@ -508,6 +528,7 @@ class TestCompositionBranchConstraints:
                 {"type": "integer", "minimum": 100, "maximum": 200},
             ],
         }
+
         model = to_model(Schema.model_validate(schema_raw))
 
         assert model(5).model_dump() == snapshot(5)  # type: ignore[call-arg]
@@ -524,6 +545,7 @@ class TestCompositionBranchConstraints:
                 {"type": "integer", "minimum": 100, "maximum": 200},
             ],
         }
+
         model = to_model(Schema.model_validate(schema_raw))
 
         assert model(5).model_dump() == snapshot(5)  # type: ignore[call-arg]

@@ -43,6 +43,7 @@ class TestContains:
         schema = Schema.model_validate(
             {"type": "array", "contains": {"type": "integer"}, "minContains": 2}
         )
+
         model = to_model(schema)
 
         assert model.model_validate([1, 2, "a"]).model_dump() == snapshot([1, 2, "a"])
@@ -66,6 +67,7 @@ class TestContains:
         schema = Schema.model_validate(
             {"type": "array", "contains": {"type": "integer"}, "maxContains": 1}
         )
+
         model = to_model(schema)
 
         assert model.model_validate([1, "a"]).model_dump() == snapshot([1, "a"])
@@ -89,6 +91,7 @@ class TestContains:
         schema = Schema.model_validate(
             {"type": "array", "contains": {"type": "integer"}, "minContains": 0}
         )
+
         model = to_model(schema)
         assert model.model_validate(["a", "b"]).model_dump() == snapshot(["a", "b"])
 
@@ -107,6 +110,7 @@ class TestContains:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate([{"x": 1}, {"y": 2}]).model_dump() == snapshot(
@@ -142,6 +146,7 @@ class TestContains:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"t": [[]]}).model_dump() == snapshot({"t": [[]]})

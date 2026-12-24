@@ -22,6 +22,7 @@ class TestNot:
         schema = Schema.model_validate(
             {"type": "object", "properties": {"x": {}}, "not": {"required": ["y"]}}
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"x": 1}).model_dump() == snapshot({"x": 1})
@@ -70,6 +71,7 @@ class TestNot:
                 "required": ["name"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"name": "bob"}).model_dump() == snapshot({"name": "bob"})
@@ -101,6 +103,7 @@ class TestNot:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"role": "user"}).model_dump() == snapshot({"role": "user"})
@@ -135,6 +138,7 @@ class TestNot:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"x": 1}).model_dump() == snapshot({"x": 1})
@@ -169,6 +173,7 @@ class TestNot:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"item": {"a": 1}}).model_dump(exclude_unset=True) == snapshot(
@@ -215,6 +220,7 @@ class TestNot:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"kind": "node", "x": 5}).model_dump() == snapshot(
@@ -262,6 +268,7 @@ class TestNot:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"item": {"a": 1}}).model_dump(exclude_unset=True) == snapshot(

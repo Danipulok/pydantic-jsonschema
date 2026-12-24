@@ -126,6 +126,7 @@ class IfThenElse(AnnotationApplicator, ObjectApplicator):
             if matched
             else "Value does not match `if` and not `else`"
         )
+
         raise ValueError(msg)
 
     # Pydantic calls a wrap validator positionally.

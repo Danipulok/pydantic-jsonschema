@@ -26,6 +26,7 @@ class TestPrefixItems:
                 "items": {"type": "boolean"},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate(["a", 1, True, False]).model_dump() == snapshot(
@@ -96,6 +97,7 @@ class TestPrefixItems:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate([{"k": 1}]).model_dump() == snapshot([{"k": 1}])

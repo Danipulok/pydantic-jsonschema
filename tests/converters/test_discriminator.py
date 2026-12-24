@@ -46,6 +46,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["pet"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -73,6 +74,7 @@ class TestDiscriminatedOneOf:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -150,6 +152,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["pet"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -197,6 +200,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["pet"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -240,6 +244,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["pet"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -299,6 +304,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["pet"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -344,6 +350,7 @@ class TestDiscriminatedOneOf:
             },
             "Tree": {"oneOf": [{"$ref": "#/$defs/Leaf"}, {"$ref": "#/$defs/Node"}]},
         }
+
         schema = Schema.model_validate(
             {
                 "$defs": {name: defs[name] for name in order},
@@ -352,6 +359,7 @@ class TestDiscriminatedOneOf:
                 "required": ["t"],
             }
         )
+
         model = to_model(schema)
 
         with pytest.raises(ValidationError) as exc_info:
@@ -385,6 +393,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["shape"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -424,6 +433,7 @@ class TestDiscriminatedOneOf:
                 "required": ["t"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"t": {"kind": "leaf", "v": 1}}).model_dump() == snapshot(
@@ -464,6 +474,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -505,6 +516,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -544,6 +556,7 @@ class TestDiscriminatedOneOf:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -589,6 +602,7 @@ class TestDiscriminatedOneOf:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -619,6 +633,7 @@ class TestDiscriminatedOneOf:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -641,6 +656,7 @@ class TestDiscriminatedOneOf:
                 },
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -688,6 +704,7 @@ class TestDiscriminatedOneOf:
             },
             "X": {"oneOf": [{"$ref": "#/$defs/B"}, {"$ref": "#/$defs/C"}]},
         }
+
         schema = Schema.model_validate({"$defs": defs, "$ref": "#/$defs/B"})
         model = to_model(schema)
 
@@ -725,6 +742,7 @@ class TestDiscriminatedOneOf:
             "B": {"type": "object", "properties": second_branch, "required": ["_type"]},
             "U": {"oneOf": [{"$ref": "#/$defs/A"}, {"$ref": "#/$defs/B"}]},
         }
+
         schema = Schema.model_validate({"$defs": defs, "$ref": "#/$defs/U"})
         model = to_model(schema)
 
@@ -753,6 +771,7 @@ class TestDiscriminatedOneOf:
             },
             "U": {"oneOf": [{"$ref": "#/$defs/A"}, {"$ref": "#/$defs/B"}]},
         }
+
         schema = Schema.model_validate({"$defs": defs, "$ref": "#/$defs/U"})
         model = to_model(schema)
 

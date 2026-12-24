@@ -103,6 +103,7 @@ class TestSchemaTypes:
                 "items": {"type": "string"},
             }
         )
+
         assert isinstance(schema.items, Schema)
         assert schema.model_dump() == snapshot(
             {
@@ -124,6 +125,7 @@ class TestSchemaObjects:
             },
             required=["name"],
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot(
             {
@@ -141,6 +143,7 @@ class TestSchemaObjects:
                 "additionalProperties": False,
             }
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "type": DataType.OBJECT,
@@ -153,6 +156,7 @@ class TestSchemaObjects:
         raw: dict[str, Any] = {
             "$defs": {"User": {"type": "object"}},
         }
+
         schema = Schema.model_validate(raw)
         dumped: dict[str, Any] = schema.model_dump()
 
@@ -181,6 +185,7 @@ class TestSchemaComposition:
                 "anyOf": [{"type": "string"}, {"type": "integer"}],
             }
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "anyOf": [
@@ -213,6 +218,7 @@ class TestSchemaComposition:
                 "oneOf": [{"type": "string"}, {"type": "null"}],
             }
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "oneOf": [
@@ -235,6 +241,7 @@ class TestSchemaConstraints:
             exclusive_minimum=0,
             exclusive_maximum=100,
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot(
             {
@@ -253,6 +260,7 @@ class TestSchemaConstraints:
             min_items=1,
             max_items=10,
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot({"type": "array", "minItems": 1, "maxItems": 10})
 
@@ -264,6 +272,7 @@ class TestSchemaConstraints:
             max_length=20,
             pattern="^[a-z]+$",
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot(
             {
@@ -342,6 +351,7 @@ class TestSchemaMetadata:
             default="test",
             examples=["example1"],
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot(
             {
@@ -370,6 +380,7 @@ class TestSchemaMetadata:
             type=DataType.STRING,
             format="email",
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot({"type": "string", "format": "email"})
 
@@ -383,6 +394,14 @@ class TestSchemaMetadata:
 class TestSchemaSerialization:
     """Tests for dump behavior: aliases and unset-field stripping."""
 
+    def test_json_schema_definition_names(self) -> None:
+        """Test the `$defs` names of `Schema`'s own JSON Schema, which come from the alias names."""
+        definitions: dict[str, Any] = Schema.model_json_schema()["$defs"]
+
+        assert sorted(definitions) == snapshot(
+            ["DataType", "Reference", "Schema", "SchemaOrRefType"]
+        )
+
     def test_empty_schema(self) -> None:
         """Test empty schema dumps to empty dict."""
         schema = Schema()
@@ -395,6 +414,7 @@ class TestSchemaSerialization:
             min_length=5,
             max_length=10,
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot({"minLength": 5, "maxLength": 10})
 
@@ -404,6 +424,7 @@ class TestSchemaSerialization:
             type=DataType.OBJECT,
             description="A user object",
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot(
             {
@@ -424,6 +445,7 @@ class TestSchemaSerialization:
                 ),
             },
         )
+
         dumped: dict[str, Any] = schema.model_dump()
         assert dumped == snapshot(
             {
@@ -444,6 +466,7 @@ class TestSchemaSerialization:
             },
             "required": ["name"],
         }
+
         schema = Schema.model_validate(schema_raw)
         dumped: dict[str, Any] = schema.model_dump()
 
@@ -503,6 +526,7 @@ class TestSchemaArrayKeywords:
                 "maxContains": 3,
             }
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "type": DataType.ARRAY,
@@ -554,6 +578,7 @@ class TestSchemaObjectKeywords:
                 "maxProperties": 5,
             }
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "type": DataType.OBJECT,
@@ -570,6 +595,7 @@ class TestSchemaObjectKeywords:
                 "dependentRequired": {"credit_card": ["billing_address"]},
             }
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "type": DataType.OBJECT,
@@ -634,6 +660,7 @@ class TestSchemaConditionalKeywords:
             else_=Schema(maximum=-1),
             not_=Schema(const=5),
         )
+
         assert schema.model_dump() == snapshot(
             {
                 "not": {"const": 5},

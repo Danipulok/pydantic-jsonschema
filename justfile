@@ -85,6 +85,13 @@ install-audit: _check-uv
 install-release: _check-uv
     uv sync --no-default-groups --group release
 
+[group("setup")]
+[doc("Upgrade every locked dependency, within the `exclude-newer` quarantine window")]
+lock-upgrade: _check-uv
+    # Under `CI` this file exports `UV_FROZEN`, and a frozen `uv lock --upgrade` changes nothing:
+    #  "The lockfile at `uv.lock` was only checked for validity ... because `UV_FROZEN=1` was provided"
+    UV_FROZEN=false uv lock --upgrade
+
 [group("check")]
 [doc("Format the code")]
 format:

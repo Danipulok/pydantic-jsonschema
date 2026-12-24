@@ -32,7 +32,7 @@ __all__ = [
     "resolve_def_alias",
 ]
 
-type JsonValueType = Any  # A parsed JSON value, or a `Schema` / `Reference` node inside one
+type _JsonValueType = Any  # A parsed JSON value, or a `Schema` / `Reference` node inside one
 
 # JSON Schema 2020-12 definitions key
 #  See: https://json-schema.org/draft/2020-12/json-schema-core#section-8.2.4
@@ -43,6 +43,7 @@ _REF_KEY: Final[str] = "$ref"
 ANNOTATION_KEYWORDS: Final[frozenset[str]] = frozenset(
     {"title", "description", "default", "examples"}
 )
+
 _VALIDATING_KEYWORDS: Final[frozenset[str]] = (
     frozenset(field.alias or name for name, field in Schema.model_fields.items())
     - ANNOTATION_KEYWORDS
@@ -119,6 +120,7 @@ def resolve_def_alias(
             reference=current,
             seen_names=seen_names,
         )
+
         seen_names.append(target_name)
         current = defs[target_name]
 
@@ -150,6 +152,7 @@ def _check_alias_target(
         msg = (
             f"Cannot resolve {DEFS_KEY} alias `{alias_name}`: external reference `{reference.ref}`"
         )
+
         raise SchemaReferenceError(
             message=msg,
             path=seen_names.copy(),
@@ -208,13 +211,14 @@ def _normalize_node(
     path: Sequence[str],
 ) -> Schema | Reference:
     if isinstance(node, Reference):
-        reference_siblings: dict[str, JsonValueType] = node.model_extra or {}
+        reference_siblings: dict[str, _JsonValueType] = node.model_extra or {}
         if reference_siblings.keys().isdisjoint(_VALIDATING_KEYWORDS):
-            annotations: dict[str, JsonValueType] = {
+            annotations: dict[str, _JsonValueType] = {
                 key: value
                 for key, value in reference_siblings.items()
                 if key in ANNOTATION_KEYWORDS
             }
+
             _check_siblings(annotations, path=path)
             return node
 
@@ -228,7 +232,7 @@ def _normalize_node(
     if ref is None:
         return _normalize_children(node, path=path)
 
-    siblings: dict[str, JsonValueType] = _ref_siblings(node)
+    siblings: dict[str, _JsonValueType] = _ref_siblings(node)
     if siblings.keys().isdisjoint(_VALIDATING_KEYWORDS):
         return Reference.model_validate({_REF_KEY: ref, **siblings})
 
@@ -245,11 +249,11 @@ def _schema_ref(
     *,
     path: Sequence[str],
 ) -> str | None:
-    extra: dict[str, JsonValueType] = schema.model_extra or {}
+    extra: dict[str, _JsonValueType] = schema.model_extra or {}
     if _REF_KEY not in extra:
         return None
 
-    ref: JsonValueType = extra[_REF_KEY]
+    ref: _JsonValueType = extra[_REF_KEY]
     if not isinstance(ref, str):
         msg = f"`{_REF_KEY}` must be a string, got `{ref!r}`"
         raise SchemaReferenceError(
@@ -260,17 +264,18 @@ def _schema_ref(
     return ref
 
 
-def _ref_siblings(schema: Schema, /) -> dict[str, JsonValueType]:
-    siblings: dict[str, JsonValueType] = schema.model_dump(
+def _ref_siblings(schema: Schema, /) -> dict[str, _JsonValueType]:
+    siblings: dict[str, _JsonValueType] = schema.model_dump(
         by_alias=True,
         exclude_unset=True,
     )
+
     del siblings[_REF_KEY]
     return siblings
 
 
 def _check_siblings(
-    siblings: dict[str, JsonValueType],
+    siblings: dict[str, _JsonValueType],
     /,
     *,
     path: Sequence[str],
@@ -293,18 +298,20 @@ def _ref_under_all_of(
     ref: str,
     /,
     *,
-    siblings: dict[str, JsonValueType],
+    siblings: dict[str, _JsonValueType],
     path: Sequence[str],
 ) -> Schema:
     _check_siblings(siblings, path=path)
 
-    own_branch: dict[str, JsonValueType] = {
+    own_branch: dict[str, _JsonValueType] = {
         key: value for key, value in siblings.items() if key in _OWN_BRANCH_KEYWORDS
     }
-    rest: dict[str, JsonValueType] = {
+
+    rest: dict[str, _JsonValueType] = {
         key: value for key, value in siblings.items() if key not in _OWN_BRANCH_KEYWORDS
     }
-    all_of: list[JsonValueType] = [{_REF_KEY: ref}, *rest.get("allOf", [])]
+
+    all_of: list[_JsonValueType] = [{_REF_KEY: ref}, *rest.get("allOf", [])]
     if own_branch:
         all_of.insert(1, own_branch)
 
@@ -317,7 +324,7 @@ def _normalize_children(
     *,
     path: Sequence[str],
 ) -> Schema:
-    update: dict[str, JsonValueType] = {}
+    update: dict[str, _JsonValueType] = {}
     set_fields: set[str] = schema.model_fields_set
     for name, field in type(schema).model_fields.items():
         # Every field defaults to `MISSING`, so an unset one holds no subschema, and walking all
@@ -325,8 +332,8 @@ def _normalize_children(
         if name not in set_fields:
             continue
 
-        value: JsonValueType = getattr(schema, name)
-        normalized: JsonValueType = _normalize_value(
+        value: _JsonValueType = getattr(schema, name)
+        normalized: _JsonValueType = _normalize_value(
             value,
             path=path,
             segment=field.alias or name,
@@ -342,17 +349,17 @@ def _normalize_children(
 
 
 def _normalize_value(
-    value: JsonValueType,
+    value: _JsonValueType,
     /,
     *,
     path: Sequence[str],
     segment: str,
-) -> JsonValueType:
+) -> _JsonValueType:
     if isinstance(value, Schema | Reference):
         return _normalize_node(value, path=[*path, segment])
 
     if isinstance(value, list):
-        items: list[JsonValueType] = [
+        items: list[_JsonValueType] = [
             _normalize_value(
                 item,
                 path=path,
@@ -360,11 +367,12 @@ def _normalize_value(
             )
             for index, item in enumerate(value)
         ]
+
         unchanged: bool = all(new is old for new, old in zip(items, value, strict=True))
         return value if unchanged else items
 
     if isinstance(value, dict):
-        entries: dict[str, JsonValueType] = {
+        entries: dict[str, _JsonValueType] = {
             key: _normalize_value(
                 item,
                 path=path,
@@ -372,6 +380,7 @@ def _normalize_value(
             )
             for key, item in value.items()
         }
+
         unchanged = all(entries[key] is item for key, item in value.items())
         return value if unchanged else entries
 

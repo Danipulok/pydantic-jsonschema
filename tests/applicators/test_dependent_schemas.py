@@ -35,6 +35,7 @@ class TestDependentSchemas:
                 },
             }
         )
+
         model = to_model(schema)
 
         # Trigger absent -> dependency does not apply.
@@ -80,6 +81,7 @@ class TestDependentSchemas:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1, "b": 2}).model_dump() == snapshot({"a": 1, "b": 2})

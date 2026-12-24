@@ -16,6 +16,7 @@ __all__: list[str] = []
 _PYPROJECT_TOML_DATA: Final[dict[str, Any]] = tomllib.loads(
     (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8"),
 )
+
 _TOOL_DATA: Final[dict[str, Any]] = _PYPROJECT_TOML_DATA["tool"]
 _RUFF_DATA: Final[dict[str, Any]] = _TOOL_DATA["ruff"]
 

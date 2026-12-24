@@ -90,6 +90,7 @@ class TestConstraints:
             },
             "required": ["score"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -118,6 +119,7 @@ class TestConstraints:
             },
             "required": ["tags"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -147,6 +149,7 @@ class TestConstraints:
         schema = Schema.model_validate(
             {"type": "array", "items": {"type": "object"}, "uniqueItems": True}
         )
+
         model = to_model(schema)
 
         assert model.model_validate([{"a": 1}, {"b": 2}]).model_dump() == snapshot(
@@ -172,6 +175,7 @@ class TestConstraints:
         schema = Schema.model_validate(
             {"type": "array", "items": {"type": "integer"}, "uniqueItems": False}
         )
+
         model = to_model(schema)
         assert model.model_validate([1, 1, 1]).model_dump() == snapshot([1, 1, 1])
 
@@ -187,6 +191,7 @@ class TestDefaults:
                 "status": {"type": "string", "default": "pending"},
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -201,6 +206,7 @@ class TestDefaults:
                 "value": {"type": "integer"},
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -235,6 +241,7 @@ class TestFieldInfoMetadata:
             },
             "required": ["name"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -254,6 +261,7 @@ class TestFieldInfoMetadata:
             },
             "required": ["email"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -275,6 +283,7 @@ class TestFieldInfoMetadata:
             },
             "required": ["score"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 

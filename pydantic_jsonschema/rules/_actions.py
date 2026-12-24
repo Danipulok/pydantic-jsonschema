@@ -42,13 +42,16 @@ __all__ = [
     "Before",
     "Dump",
     "Loader",
+    "MetadataType",
     "ModelAction",
     "ModelAfter",
     "ModelBefore",
+    "ModelValidatorType",
     "ModelWrap",
     "ModelWrapper",
     "Override",
     "Serializer",
+    "ValueType",
 ]
 
 # The Pydantic metadata object an annotation action contributes to an `Annotated` annotation.
