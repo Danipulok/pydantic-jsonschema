@@ -31,6 +31,7 @@ _CLOSED_A: Final[SchemaRaw] = {
     "properties": {"a": {}},
     "additionalProperties": False,
 }
+
 _OPEN_B: Final[SchemaRaw] = {"type": "object", "properties": {"b": {}}}
 _EXTENDS_A: Final[SchemaRaw] = {"allOf": [{"$ref": "#/$defs/A"}], "required": ["a"]}
 _INTEGER_A: Final[SchemaRaw] = {"type": "object", "properties": {"a": {"type": "integer"}}}
@@ -42,6 +43,7 @@ _BASE: Final[SchemaRaw] = {
     "properties": {"base": {"type": "integer"}},
     "required": ["base"],
 }
+
 _INLINE: Final[SchemaRaw] = {"type": "object", "properties": {"inline": {"type": "integer"}}}
 
 
@@ -231,6 +233,7 @@ class TestAllOf:
         schema = Schema.model_validate(
             {"type": "string", "format": "uuid", "allOf": [{"minLength": 1}]}
         )
+
         model = to_model(schema, formats={"uuid": UUID})
 
         assert model.model_validate(
@@ -343,6 +346,7 @@ class TestAllOf:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"t": [[[]]]}).model_dump() == snapshot({"t": [[[]]]})
@@ -395,6 +399,7 @@ class TestAllOf:
                 "required": ["p"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"p": valid}).model_dump() == {"p": valid}
@@ -416,6 +421,7 @@ class TestAllOfObjects:
                 ]
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"x": 1, "y": 2}).model_dump() == snapshot({"x": 1, "y": 2})
@@ -533,6 +539,7 @@ class TestAllOfObjects:
                 {"type": "object", "properties": {"a": {}}, "propertyNames": {"maxLength": 1}}
             )
         )
+
         model = to_model(
             Schema.model_validate(schema_raw),
             refs={"#/$defs/R": referenced},
@@ -551,6 +558,7 @@ class TestAllOfObjects:
                 ],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"x": 1}).model_dump() == snapshot({"x": 1})
@@ -573,6 +581,7 @@ class TestAllOfObjects:
                 ]
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1}).model_dump() == snapshot({"a": 1})
@@ -592,6 +601,7 @@ class TestAllOfObjects:
                 "allOf": [{"type": "object", "properties": {"x": {"type": "integer"}}}],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"x": "1", "y": "2"}).model_dump() == snapshot({"x": 1, "y": 2})
@@ -1034,6 +1044,7 @@ class TestAllOfObjects:
         schema = Schema.model_validate(
             {"allOf": [{"type": "object", **first}, {"type": "object", **second}]}
         )
+
         model = to_model(schema)
 
         with pytest.raises(ValidationError) as exc_info:
@@ -1082,6 +1093,7 @@ class TestAllOfObjects:
                 },
             }
         )
+
         model = to_model(schema)
 
         # Base fields come first only when the branches build one model, the cheap path.
@@ -1164,6 +1176,7 @@ class TestAllOfObjects:
                 "$defs": {"Base": _BASE},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"base": 1, "inline": 2}).model_dump() == snapshot(
@@ -1181,6 +1194,7 @@ class TestAllOfObjects:
         schema = Schema.model_validate(
             _ref_and_inline({"type": "object", "properties": {"inline": {"type": "string"}}})
         )
+
         model = to_model(
             schema,
             rules=[
@@ -1526,6 +1540,7 @@ class TestAllOfJsonSchema:
                 },
             }
         )
+
         model = to_model(schema)
         dumped = to_model(Schema.model_validate(model.model_json_schema()))
 

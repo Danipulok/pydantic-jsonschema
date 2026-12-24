@@ -25,6 +25,7 @@ _OBJECT_DEF: Final[SchemaRaw] = {
     "properties": {"a": {"type": "integer"}},
     "required": ["a"],
 }
+
 _RECURSIVE_DEF: Final[SchemaRaw] = {
     "type": "object",
     "properties": {
@@ -53,6 +54,7 @@ class TestReferences:
             },
             "required": ["address"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -85,6 +87,7 @@ class TestReferences:
             },
             "required": ["home"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -133,6 +136,7 @@ class TestReferences:
             },
             "required": ["owner", "address", "employer"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -141,6 +145,7 @@ class TestReferences:
             address={"street": "Main St"},
             employer={"name": "ACME Corp"},
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "owner": {"name": "Alice", "age": 30},
@@ -175,6 +180,7 @@ class TestReferences:
             },
             "required": ["home"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -205,6 +211,7 @@ class TestReferences:
             "properties": {"field": field_schema},
             "required": ["field"],
         }
+
         schema = Schema.model_validate(schema_raw)
 
         with pytest.raises(
@@ -232,6 +239,7 @@ class TestReferences:
             },
             "required": ["contact"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -267,6 +275,7 @@ class TestReferences:
             },
             "required": ["items"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -306,6 +315,7 @@ class TestReferences:
             },
             "required": ["featured"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -330,6 +340,7 @@ class TestReferences:
             },
             "required": ["address"],
         }
+
         schema = Schema.model_validate(schema_raw)
 
         converter = SchemaConverter(
@@ -337,6 +348,7 @@ class TestReferences:
                 "#/$defs/CustomAddress": CustomAddress,
             },
         )
+
         model = converter.convert_schema(schema)
 
         instance = model(address={"street": "Main St", "city": "NYC"})
@@ -365,6 +377,7 @@ class TestReferences:
             },
             "required": ["field1", "field2"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -372,6 +385,7 @@ class TestReferences:
             field1={"value": "test1"},
             field2={"value": "test2"},
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "field1": {"value": "test1"},
@@ -394,6 +408,7 @@ class TestReferences:
             "type": "array",
             "items": {"$ref": "#/$defs/Item"},
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -419,6 +434,7 @@ class TestReferences:
             },
             "required": ["home"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -438,6 +454,7 @@ class TestReferences:
                 "properties": {"n": {"$ref": "#/$defs/N"}},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_fields["n"].description == "count"
@@ -466,6 +483,7 @@ class TestReferences:
                 "required": ["n"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"n": valid}).model_dump() == {"n": valid}
@@ -482,6 +500,7 @@ class TestReferences:
                 "required": ["v"],
             }
         )
+
         dumped = to_model(schema).model_json_schema()
         model = to_model(Schema.model_validate(dumped))
 
@@ -510,6 +529,7 @@ class TestReferences:
             },
             "required": ["field"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -530,6 +550,7 @@ class TestReferences:
             "type": "object",
             "properties": {},
         }
+
         schema = Schema.model_validate(schema_raw)
 
         with pytest.raises(SchemaReferenceError, match=r"Circular \$defs alias chain"):
@@ -544,6 +565,7 @@ class TestReferences:
             "type": "object",
             "properties": {},
         }
+
         schema = Schema.model_validate(schema_raw)
 
         with pytest.raises(SchemaReferenceError, match=r"unknown target"):
@@ -558,6 +580,7 @@ class TestReferences:
             "type": "object",
             "properties": {},
         }
+
         schema = Schema.model_validate(schema_raw)
 
         with pytest.raises(SchemaReferenceError, match=r"external reference"):
@@ -586,6 +609,7 @@ class TestReferences:
             },
             "required": ["items"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -614,6 +638,7 @@ class TestReferences:
             },
             "required": ["nested"],
         }
+
         schema = Schema.model_validate(schema_raw)
 
         with pytest.raises(SchemaConversionError, match=r"\$defs is only allowed in root schema"):
@@ -638,6 +663,7 @@ class TestReferences:
             },
             "required": ["address"],
         }
+
         schema = Schema.model_validate(schema_raw)
 
         # Create converter with pre-built ref for CustomAddress
@@ -673,6 +699,7 @@ class TestReferences:
             },
             "required": ["items"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -707,6 +734,7 @@ class TestRecursiveReferences:
                 },
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -732,6 +760,7 @@ class TestRecursiveReferences:
                 },
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -763,6 +792,7 @@ class TestRecursiveReferences:
                 },
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -786,6 +816,7 @@ class TestRecursiveReferences:
                 },
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -808,6 +839,7 @@ class TestRecursiveReferences:
                 "required": ["a", "b"],
             }
         )
+
         model = to_model(schema)
 
         instance = model.model_validate({"a": {"next": {}}, "b": {}})
@@ -889,6 +921,7 @@ class TestRecursiveReferences:
                 "$defs": defs,
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": valid}).model_dump(exclude_unset=True) == {"a": valid}
@@ -939,6 +972,7 @@ class TestRecursiveReferences:
                 },
             }
         )
+
         model = to_model(schema)
         reloaded = to_model(Schema.model_validate(model.model_json_schema()))
 
@@ -1255,6 +1289,7 @@ class TestReferenceSiblings:
                 "$defs": {"O": _OBJECT_DEF},
             }
         )
+
         assert schema.properties is not MISSING
         assert type(schema.properties["titled"]) is parsed_type
 
@@ -1279,6 +1314,7 @@ class TestReferenceSiblings:
                 "$defs": {"O": _OBJECT_DEF},
             }
         )
+
         model = to_model(schema)
 
         field = model.model_fields["p"]
@@ -1318,6 +1354,7 @@ class TestReferenceSiblings:
                 "$defs": {"O": _OBJECT_DEF},
             }
         )
+
         assert schema.properties is not MISSING
         assert type(schema.properties["p"]) is Reference
 
@@ -1352,6 +1389,7 @@ class TestReferenceSiblings:
             "default": "xy",
             "examples": ["ab"],
         }
+
         schema = Schema.model_validate(
             {
                 "type": "object",
@@ -1418,6 +1456,7 @@ class TestReferenceSiblings:
             "default": "xy",
             "examples": ["ab"],
         }
+
         property_schema = {
             "$ref": "#/$defs/S",
             "minLength": 1,
@@ -1426,6 +1465,7 @@ class TestReferenceSiblings:
             "default": "zz",
             "examples": ["cd"],
         }
+
         schema = Schema.model_validate(
             {
                 "type": "object",
@@ -1448,6 +1488,7 @@ class TestReferenceSiblings:
         reference = Reference.model_validate(
             {"$ref": "#/$defs/A", "items": {"$ref": "#/$defs/S", "minLength": 2}}
         )
+
         schema = Schema.model_validate(
             {
                 "type": "object",
@@ -1456,6 +1497,7 @@ class TestReferenceSiblings:
                 "$defs": {"A": {"type": "array"}, "S": _STRING_DEF},
             }
         )
+
         model = to_model(schema)
         model.model_validate({"p": ["ab"]})
 

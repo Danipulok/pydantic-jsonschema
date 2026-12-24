@@ -43,6 +43,7 @@ _REF_KEY: Final[str] = "$ref"
 ANNOTATION_KEYWORDS: Final[frozenset[str]] = frozenset(
     {"title", "description", "default", "examples"}
 )
+
 _VALIDATING_KEYWORDS: Final[frozenset[str]] = (
     frozenset(field.alias or name for name, field in Schema.model_fields.items())
     - ANNOTATION_KEYWORDS
@@ -119,6 +120,7 @@ def resolve_def_alias(
             reference=current,
             seen_names=seen_names,
         )
+
         seen_names.append(target_name)
         current = defs[target_name]
 
@@ -150,6 +152,7 @@ def _check_alias_target(
         msg = (
             f"Cannot resolve {DEFS_KEY} alias `{alias_name}`: external reference `{reference.ref}`"
         )
+
         raise SchemaReferenceError(
             message=msg,
             path=seen_names.copy(),
@@ -215,6 +218,7 @@ def _normalize_node(
                 for key, value in reference_siblings.items()
                 if key in ANNOTATION_KEYWORDS
             }
+
             _check_siblings(annotations, path=path)
             return node
 
@@ -265,6 +269,7 @@ def _ref_siblings(schema: Schema, /) -> dict[str, JsonValueType]:
         by_alias=True,
         exclude_unset=True,
     )
+
     del siblings[_REF_KEY]
     return siblings
 
@@ -301,9 +306,11 @@ def _ref_under_all_of(
     own_branch: dict[str, JsonValueType] = {
         key: value for key, value in siblings.items() if key in _OWN_BRANCH_KEYWORDS
     }
+
     rest: dict[str, JsonValueType] = {
         key: value for key, value in siblings.items() if key not in _OWN_BRANCH_KEYWORDS
     }
+
     all_of: list[JsonValueType] = [{_REF_KEY: ref}, *rest.get("allOf", [])]
     if own_branch:
         all_of.insert(1, own_branch)
@@ -360,6 +367,7 @@ def _normalize_value(
             )
             for index, item in enumerate(value)
         ]
+
         unchanged: bool = all(new is old for new, old in zip(items, value, strict=True))
         return value if unchanged else items
 
@@ -372,6 +380,7 @@ def _normalize_value(
             )
             for key, item in value.items()
         }
+
         unchanged = all(entries[key] is item for key, item in value.items())
         return value if unchanged else entries
 

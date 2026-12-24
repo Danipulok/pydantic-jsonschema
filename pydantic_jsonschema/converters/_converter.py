@@ -131,6 +131,7 @@ _ALL_OF_OBJECT_HOST_FIELDS: Final[frozenset[str]] = frozenset(
         "one_of",
     }
 )
+
 _ALL_OF_OWN_FIELDS: Final[frozenset[str]] = _ALL_OF_OBJECT_HOST_FIELDS | {
     "type",
     "items",
@@ -423,6 +424,7 @@ class SchemaConverter:
             schema=schema,
             model_name=name,
         )
+
         self._models_cache[cache_key] = model
         return model
 
@@ -526,6 +528,7 @@ class SchemaConverter:
         object_bases = {
             index: base for index, base in branches.items() if not issubclass(base, RootModel)
         }
+
         object_base_classes = _distinct_bases(object_bases.values())
         # The combined model keeps one `extra` setting, the last base's, so a branch closing its
         #  extra keys is also checked on its own: `allOf: [A, B]` with `A` closed accepted
@@ -542,11 +545,13 @@ class SchemaConverter:
                 model_name=model_name,
                 base_classes=object_base_classes or (BaseModel,),
             )
+
             checked = {
                 index: base
                 for index, base in branches.items()
                 if index not in object_bases or index in closed or index in shadowed
             }
+
             return self._wrap_all_of(
                 model,
                 branches=checked,
@@ -603,6 +608,7 @@ class SchemaConverter:
         references = {
             other: branch for other, branch in enumerate(all_of) if isinstance(branch, Reference)
         }
+
         bases: dict[int, type[BaseModel]] = {}
         for other, reference in references.items():
             with self._track_path(f"allOf[{other}]", pointer=("allOf", str(other))):
@@ -619,6 +625,7 @@ class SchemaConverter:
                 model_name=model_name,
                 base_classes=_distinct_bases(bases.values()) or (BaseModel,),
             )
+
             model = self._attach_rule_validators(
                 object_model,
                 schema=inline,
@@ -684,6 +691,7 @@ class SchemaConverter:
         applicators: list[ObjectApplicator] = (
             [self._register(AllOf(branches=checked))] if checked else []
         )
+
         return self._wrap_object_applicators(model, applicators=[*applicators, *assertions])
 
     @staticmethod
@@ -744,6 +752,7 @@ class SchemaConverter:
             __module__=__name__,
             **fields,  # pyright: ignore[reportArgumentType]
         )
+
         return self._wrap_object_applicators(
             cast("type[BaseModel]", created_model),
             applicators=applicators,
@@ -765,6 +774,7 @@ class SchemaConverter:
             self._build_pattern_properties(schema),
             self._build_property_names(schema),
         )
+
         return [applicator for applicator in builders if applicator is not None]
 
     def _wrap_object_applicators(
@@ -831,6 +841,7 @@ class SchemaConverter:
                 "__module__": __name__,
             },
         )
+
         return cast("type[BaseModel]", wrapped)
 
     def _build_dependent_schemas(
@@ -1126,6 +1137,7 @@ class SchemaConverter:
                 "__module__": __name__,
             },
         )
+
         return cast("type[BaseModel]", created_model)
 
     def _build_fields(
@@ -1150,6 +1162,7 @@ class SchemaConverter:
             for base in base_classes
             for name, field in base.model_fields.items()
         }
+
         taken: set[str] = {*properties, *inherited.values()}
         renamed: set[str] = {name for alias, name in inherited.items() if alias != name}
 
@@ -1159,6 +1172,7 @@ class SchemaConverter:
                 taken=taken,
                 renamed=renamed,
             )
+
             field_kind = (
                 FieldKind.REQUIRED if property_name in required_names else FieldKind.OPTIONAL
             )
@@ -1261,6 +1275,7 @@ class SchemaConverter:
                 f"`formats[{schema.format!r}]` must be a type or `Annotated` type, "
                 f"got `{format_type!r}`"
             )
+
             raise SchemaConversionError(msg)
 
         kept: list[Applicator] = []
@@ -1314,6 +1329,7 @@ class SchemaConverter:
             annotation=strip_keyword_checks(annotation),
             path=self._current_pointer(),
         )
+
         result: AnnotationType = annotation
         for rule in self._rules:
             if isinstance(rule.action, AnnotationAction) and rule.matcher.matches(context):
@@ -1369,6 +1385,7 @@ class SchemaConverter:
             path=self._current_pointer(),
             is_model=True,
         )
+
         validators: dict[str, PythonType] = {}
         for index, rule in enumerate(self._rules):
             if isinstance(rule.action, ModelAction) and rule.matcher.matches(context):
@@ -1544,6 +1561,7 @@ class SchemaConverter:
             integer_branch=integer_branch,
             integer_precision_margin=integer_precision_margin,
         )
+
         return self._register(type_gate)
 
     def _apply_sibling_type(
@@ -1766,6 +1784,7 @@ class SchemaConverter:
             self._schema_to_annotation(remainder),
             Field(**build_field_kwargs(remainder, include_metadata=False)),
         ]
+
         adapter: TypeAdapter[PythonType] = TypeAdapter(remainder_annotation)
 
         def _check(value: PythonType) -> PythonType:
@@ -2000,6 +2019,7 @@ class SchemaConverter:
             for check in (build_dependent_required(schema), build_undeclared_required(schema))
             if check is not None
         ]
+
         applicators = self._build_object_applicators(schema)
         keywords = schema.model_dump(
             include={_REQUIRED_FIELD, "dependent_required"},
@@ -2012,6 +2032,7 @@ class SchemaConverter:
                 applicators=applicators,
                 keywords=keywords,
             )
+
             metadata.append(dict_keywords)
 
         return annotate(annotation, metadata=metadata)
@@ -2029,6 +2050,7 @@ def _build_object_keywords(schema: Schema, /) -> ObjectKeywords | None:
         build_dependent_required(schema),
         build_undeclared_required(schema),
     )
+
     checks = [check for check in builders if check is not None]
     if not checks:
         return None
@@ -2038,6 +2060,7 @@ def _build_object_keywords(schema: Schema, /) -> ObjectKeywords | None:
         include={"min_properties", "max_properties", "dependent_required"},
         exclude_unset=True,
     )
+
     undeclared = [name for name in unwrap(schema.required, default=[]) if name not in declared]
     if undeclared:
         keywords[_REQUIRED_FIELD] = undeclared
@@ -2107,6 +2130,7 @@ def _distinct_bases(bases: Iterable[type[BaseModel]], /) -> tuple[type[BaseModel
         for base in unique
         if not any(other is not base and issubclass(other, base) for other in unique)
     )
+
     _check_field_names(distinct)
 
     return distinct
@@ -2138,6 +2162,7 @@ def _check_field_names(bases: Iterable[type[BaseModel]], /) -> None:
             f"`allOf` branches give the field name `{field_name}` to two properties, "
             f"`{known}` and `{property_name}`"
         )
+
         raise SchemaConversionError(msg)
 
 
@@ -2169,6 +2194,7 @@ def _tag_field_name(
             field_names.update(
                 name for name, field in model.model_fields.items() if (field.alias or name) == tag
             )
+
             continue
 
         schema = (
@@ -2185,6 +2211,7 @@ def _tag_field_name(
             taken=set(),
             renamed=set(),
         )
+
         field_names.add(field_name)
 
     if field_names != {tag}:
@@ -2245,6 +2272,7 @@ def _inline_object_branch(schema: Schema, /) -> int | None:
         and branch.description is MISSING
         and branch.additional_properties is not False
     )
+
     return index if plain else None
 
 
@@ -2268,6 +2296,7 @@ def _shadowed_branches(
         index: {field.alias or name for name, field in base.model_fields.items()}
         for index, base in object_bases.items()
     }
+
     return {
         index
         for index, base in object_bases.items()
@@ -2287,6 +2316,7 @@ def _model_applicators(model: type[BaseModel], /) -> tuple[ObjectApplicator, ...
         for klass in model.__mro__
         for applicator in vars(klass).get(_APPLICATORS_ATTRIBUTE, ())
     }
+
     return tuple(applicators.values())
 
 
@@ -2330,6 +2360,7 @@ def to_model(
         formats=formats,
         rules=rules,
     )
+
     return converter.convert_schema(schema, model_name=model_name)
 
 

@@ -215,6 +215,7 @@ class TestBefore:
             tags="a,b,c",
             created="x",
         )
+
         assert instance.model_dump() == snapshot({"tags": ["a", "b", "c"], "created": "x"})
 
     def test_list_input_passes_through(self) -> None:
@@ -231,6 +232,7 @@ class TestBefore:
             tags=["a", "b"],
             created="x",
         )
+
         assert instance.model_dump() == snapshot({"tags": ["a", "b"], "created": "x"})
 
 
@@ -251,6 +253,7 @@ class TestAfter:
             tags=[],
             created="  hi  ",
         )
+
         assert instance.model_dump() == snapshot({"tags": [], "created": "HI"})
 
     def test_rejects_invalid_value(self) -> None:
@@ -298,6 +301,7 @@ class TestOverride:
             tags="a,b",
             created="x",
         )
+
         assert instance.model_dump() == snapshot({"tags": ["a", "b"], "created": "x"})
 
 
@@ -318,6 +322,7 @@ class TestDump:
             tags=["x", "y"],
             created="z",
         )
+
         assert instance.model_dump() == snapshot({"tags": "x,y", "created": "z"})
 
 
@@ -365,6 +370,7 @@ class TestMatchers:
             tags=[],
             created="hi",
         )
+
         assert instance.model_dump() == snapshot({"tags": [], "created": "HI"})
 
     def test_by_func_predicate(self) -> None:
@@ -381,6 +387,7 @@ class TestMatchers:
             tags=[],
             created="  hi ",
         )
+
         assert instance.model_dump() == snapshot({"tags": [], "created": "HI"})
 
 
@@ -419,6 +426,7 @@ class TestByTypeParameterization:
                 "required": ["names", "counts", "loose"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -431,6 +439,7 @@ class TestByTypeParameterization:
             counts=[1, 2],
             loose=[True, False],
         )
+
         assert instance.model_dump() == expected
 
     def test_bare_dict_matches_a_typed_map(self) -> None:
@@ -444,6 +453,7 @@ class TestByTypeParameterization:
                 "required": ["meta"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -471,6 +481,7 @@ class TestByTypeParameterization:
                 "required": ["meta"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -502,6 +513,7 @@ class TestByTypeParameterization:
                 "required": ["meta"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -544,6 +556,7 @@ class TestByTypeFormatTypes:
                 "required": ["value"],
             }
         )
+
         model = to_model(
             schema,
             formats={format_name: format_type},
@@ -587,6 +600,7 @@ class TestByTypeFormatTypes:
                 "required": ["tags"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -631,6 +645,7 @@ class TestByPathPointers:
                 "required": ["name"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -649,6 +664,7 @@ class TestByPathPointers:
                 "required": ["value"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -675,6 +691,7 @@ class TestByPathPointers:
                 "required": ["user", "name"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -711,6 +728,7 @@ class TestByPathPointers:
                 "required": [property_name],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -771,6 +789,7 @@ class TestByPathPointerForm:
                 "required": ["user", "tags"],
             }
         )
+
         to_model(
             schema,
             rules=[
@@ -786,6 +805,7 @@ class TestByPathPointerForm:
                 "/properties/tags",
             ]
         )
+
         assert [ByPath(path).pointer for path in seen] == seen
 
 
@@ -830,6 +850,7 @@ class TestModelCache:
                 "required": ["first", "second"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -841,6 +862,7 @@ class TestModelCache:
             first={"code": " a "},
             second={"code": " b "},
         )
+
         assert instance.model_dump() == expected
 
     def test_equal_inline_objects_share_a_class_without_rules(self) -> None:
@@ -863,6 +885,7 @@ class TestModelCache:
                 "required": ["first", "second"],
             }
         )
+
         model = to_model(schema)
 
         first = model.model_fields["first"].annotation
@@ -887,6 +910,7 @@ class TestModelCache:
                 "required": ["author", "reviewer"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -901,6 +925,7 @@ class TestModelCache:
             author={"name": " a "},
             reviewer={"name": " b "},
         )
+
         assert instance.model_dump() == snapshot(
             {"author": {"name": "A"}, "reviewer": {"name": "B"}}
         )
@@ -925,6 +950,7 @@ class TestModelCache:
                 "required": ["user", "author"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -939,6 +965,7 @@ class TestModelCache:
             user={"name": " a "},
             author={"name": " b "},
         )
+
         assert instance.model_dump() == snapshot({"user": {"name": "A"}, "author": {"name": "B"}})
 
     def test_alias_name_is_not_an_addressable_pointer(self) -> None:
@@ -967,6 +994,7 @@ class TestModelCache:
                 "required": ["user", "author"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -978,6 +1006,7 @@ class TestModelCache:
             user={"name": " a "},
             author={"name": " b "},
         )
+
         assert instance.model_dump() == snapshot(
             {"user": {"name": " a "}, "author": {"name": " b "}}
         )
@@ -995,6 +1024,7 @@ class TestChildNodes:
                 "required": ["tags"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -1015,6 +1045,7 @@ class TestChildNodes:
                 "required": ["meta"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -1100,6 +1131,7 @@ class TestChildNodes:
                 },
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -1121,6 +1153,7 @@ class TestChildNodes:
                 "required": ["tags"],
             }
         )
+
         formats: dict[str, Any] = {"custom": Annotated[str, AfterValidator(str.upper)]}
 
         # `ByType(str)` sees the substituted `Annotated[...]`, so it no longer matches; only the
@@ -1132,6 +1165,7 @@ class TestChildNodes:
                 Rule(ByType(str), After(exclaim)),
             ],
         )
+
         assert by_type(tags=["ab"]).model_dump() == snapshot({"tags": ["AB"]})
 
         # `ByPath` is annotation-independent, so it still matches and layers on top of the format.
@@ -1142,6 +1176,7 @@ class TestChildNodes:
                 Rule(ByPath("/properties/tags/items"), After(exclaim)),
             ],
         )
+
         assert by_path(tags=["ab"]).model_dump() == snapshot({"tags": ["AB!"]})
 
     def test_dump_on_items(self) -> None:
@@ -1153,6 +1188,7 @@ class TestChildNodes:
                 "required": ["tags"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -1199,6 +1235,7 @@ class TestNoRules:
             tags=["a"],
             created="c",
         )
+
         assert instance.model_dump() == snapshot({"tags": ["a"], "created": "c"})
 
 
@@ -1244,6 +1281,7 @@ class TestModelBefore:
             tags=["a"],
             created="x",
         )
+
         assert instance.model_dump() == snapshot({"tags": ["all", "a"], "created": "x"})
 
     @pytest.mark.parametrize(
@@ -1331,6 +1369,7 @@ class TestModelBefore:
                 "required": ["o"],
             },
         )
+
         model = to_model(schema, rules=[Rule(ByPath("/properties/o"), ModelBefore(add_zz))])
 
         assert model.model_validate({"o": {"a": 1}}).model_dump() == snapshot({"o": {"a": 1}})
@@ -1456,6 +1495,7 @@ class TestModelAfter:
                 ],
             },
         )
+
         model = to_model(schema, rules=[Rule(ByPath("/allOf/1"), ModelAfter(record))])
         model.model_validate({"a": 1, "b": 2})
 
@@ -1481,6 +1521,7 @@ class TestModelAfter:
                 Rule(ByPath("/"), ModelAfter(second)),
             ],
         )
+
         model(
             tags=["a"],
             created="x",
@@ -1506,10 +1547,12 @@ class TestModelAfter:
                 "$defs": {"Base": {"type": "object", "properties": {"a": {"type": "integer"}}}},
             },
         )
+
         model = to_model(
             schema,
             rules=[Rule(ByFunc(lambda context: context.is_model), ModelAfter(record))],
         )
+
         model.model_validate({"a": 1, "c": 2})
 
         assert fired == ["rule"]
@@ -1529,9 +1572,11 @@ class TestModelAfter:
             refs=refs,
             rules=[Rule(ByFunc(lambda context: context.is_model), ModelAfter(record))],
         )
+
         refs["#/$defs/Base"] = converter.convert_schema(
             Schema.model_validate({"type": "object", "properties": {"a": {"type": "integer"}}}),
         )
+
         derived = converter.convert_schema(
             Schema.model_validate(
                 {
@@ -1541,6 +1586,7 @@ class TestModelAfter:
                 },
             ),
         )
+
         derived.model_validate({"a": 1, "b": 2})
 
         assert fired == ["rule"]
@@ -1560,6 +1606,7 @@ class TestModelAfter:
         base_schema = Schema.model_validate(
             {"type": "object", "properties": {"x": {"type": "integer"}}},
         )
+
         base = to_model(base_schema, rules=[Rule(ByPath("/"), ModelAfter(base_rule))])
 
         derived_schema = Schema.model_validate(
@@ -1569,11 +1616,13 @@ class TestModelAfter:
                 "properties": {"y": {"type": "integer"}},
             },
         )
+
         derived = to_model(
             derived_schema,
             refs={_BASE_REF: base},
             rules=[Rule(ByPath("/"), ModelAfter(derived_rule))],
         )
+
         derived(
             x=1,
             y=2,
@@ -1586,6 +1635,7 @@ class TestModelAfter:
         base_schema = Schema.model_validate(
             {"type": "object", "properties": {"x": {"type": "integer"}}},
         )
+
         base = to_model(base_schema)
         schema = Schema.model_validate({"type": "object", "allOf": [{"$ref": _BASE_REF}]})
 
@@ -1633,6 +1683,7 @@ class TestModelMatching:
             tags=[],
             created="x",
         )
+
         assert instance.model_dump() == snapshot({"tags": [], "created": "x"})
 
     def test_object_models_report_their_pointers(self) -> None:
@@ -1661,6 +1712,7 @@ class TestModelMatching:
                 "required": ["user"],
             }
         )
+
         model = to_model(
             schema,
             rules=[
@@ -1668,6 +1720,7 @@ class TestModelMatching:
                 Rule(ByPath("/"), ModelAfter(record)),
             ],
         )
+
         model(user={"name": "x"})
 
         assert seen == snapshot(["/$defs/User", "/"])

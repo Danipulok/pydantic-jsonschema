@@ -42,4 +42,5 @@ class Rule:
             f"`Rule.action` must be an `AnnotationAction` or a `ModelAction`, got "
             f"{type(self.action).__name__!r}; subclass one of the two families."
         )
+
         raise TypeError(msg)

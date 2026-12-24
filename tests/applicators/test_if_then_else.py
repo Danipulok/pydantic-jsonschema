@@ -35,6 +35,7 @@ class TestIfThenElse:
                 },
             }
         )
+
         model = to_model(schema)
 
         # `if` matches and `then` is satisfied.
@@ -70,6 +71,7 @@ class TestIfThenElse:
                 "else": {"type": "integer", "exclusiveMinimum": 0},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate(0).model_dump() == snapshot(0)
@@ -98,6 +100,7 @@ class TestIfThenElse:
                 "else": {"type": "string", "minLength": 3},
             }
         )
+
         model = to_model(schema)
 
         # `if` matches -> no `then`, so it passes.
@@ -134,6 +137,7 @@ class TestIfThenElse:
                 branch: {"minLength": 3},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate("ab").model_dump() == snapshot("ab")
@@ -146,6 +150,7 @@ class TestIfThenElse:
                 "if": {"$ref": "#/$defs/Missing"},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate("ab").model_dump() == snapshot("ab")
@@ -172,6 +177,7 @@ class TestIfThenElse:
                 },
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"kind": "box", "size": 1}).model_dump() == snapshot(

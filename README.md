@@ -48,6 +48,7 @@ user = User(
     name="Alice",
     age=30,
 )
+
 print(user.model_dump())
 #> {'name': 'Alice', 'age': 30}
 ```

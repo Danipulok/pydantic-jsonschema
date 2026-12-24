@@ -38,6 +38,7 @@ class TestBasicConversion:
             },
             "required": ["name"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -45,6 +46,7 @@ class TestBasicConversion:
             name="Alice",
             age=30,
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "name": "Alice",
@@ -70,6 +72,7 @@ class TestBasicConversion:
             },
             "required": ["tags"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -95,6 +98,7 @@ class TestBasicConversion:
             },
             "required": ["user"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -126,6 +130,7 @@ class TestBasicConversion:
             },
             "required": ["level1"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -149,6 +154,7 @@ class TestBasicConversion:
             },
             "required": ["anything"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -175,6 +181,7 @@ class TestBasicConversion:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -196,6 +203,7 @@ class TestBasicConversion:
             },
             "required": ["value"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -217,6 +225,7 @@ class TestBasicConversion:
             },
             "required": ["data"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -244,6 +253,7 @@ class TestObjectApplicators:
                 },
             }
         )
+
         model = to_model(schema)
         instance = model.model_validate({"p": {"a": 1}})
 
@@ -293,6 +303,7 @@ class TestObjectApplicators:
                 },
             }
         )
+
         model = to_model(schema)
 
         model.model_validate(value)
@@ -316,6 +327,7 @@ class TestObjectApplicators:
                 },
             }
         )
+
         model = to_model(schema)
 
         valid: dict[str, Any] = {"n": {"c": [{"c": []}]}}
@@ -352,6 +364,7 @@ class TestObjectApplicators:
                 **assertion,
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1}).model_dump() == {"a": 1}
@@ -394,6 +407,7 @@ class TestPropertyNames:
                 "required": [property_name],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({property_name: "v"}).model_dump() == {property_name: "v"}
@@ -423,11 +437,13 @@ class TestPropertyNames:
                 "properties": {"_id": {"type": "string"}, "id_": {"type": "integer"}},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"_id": "a", "id_": 1}).model_dump() == snapshot(
             {"_id": "a", "id_": 1}
         )
+
         assert {name: field.alias for name, field in model.model_fields.items()} == snapshot(
             {"id__": "_id", "id_": None}
         )
@@ -442,6 +458,7 @@ class TestPropertyNames:
                 ]
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"_id": "a", "id": 1}).model_dump() == snapshot(
@@ -458,6 +475,7 @@ class TestPropertyNames:
                 "required": ["_id"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"_id": "ab"}).model_dump() == snapshot({"_id": "ab"})
@@ -489,6 +507,7 @@ class TestPropertyNames:
         schema = Schema.model_validate(
             {"type": "object", "properties": {property_name: {"type": "string"}}}
         )
+
         model = to_model(schema)
 
         assert list(model.model_fields) == [field_name]
@@ -502,6 +521,7 @@ class TestPropertyNames:
                 "required": ["_id", "__id"],
             }
         )
+
         model = to_model(schema)
 
         assert {name: field.alias for name, field in model.model_fields.items()} == snapshot(
@@ -523,6 +543,7 @@ class TestPropertyNames:
                 "required": ["_id"],
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"_id": "ab"}).model_dump() == snapshot({"_id": "ab"})
@@ -543,6 +564,7 @@ class TestPropertyNames:
                 "required": ["_id"],
             }
         )
+
         model = to_model(schema)
 
         assert {name: field.alias for name, field in model.model_fields.items()} == snapshot(
@@ -568,6 +590,7 @@ class TestPropertyNames:
                 "properties": {"id_": {"type": "integer"}},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"id_": 1}).model_dump() == snapshot({"_id": "d", "id_": 1})
@@ -591,6 +614,7 @@ class TestPropertyNames:
                 "required": ["_id", "id_"],
             }
         )
+
         model = to_model(schema)
 
         with pytest.raises(ValidationError) as exc_info:
@@ -667,6 +691,7 @@ class TestPropertyNames:
                 "required": ["_id", "id_", "id__"],
             }
         )
+
         model = to_model(schema)
 
         assert {name: field.alias for name, field in model.model_fields.items()} == snapshot(
@@ -693,6 +718,7 @@ class TestPropertyNames:
                 "properties": {"_id": {"minLength": 2}},
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"_id": "ab"}).model_dump() == snapshot({"_id": "ab"})
@@ -711,6 +737,7 @@ class TestRootModels:
             "type": "array",
             "items": {"type": "string"},
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -723,6 +750,7 @@ class TestRootModels:
             "type": "string",
             "minLength": 5,
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -743,6 +771,7 @@ class TestRootModels:
             "minimum": 0,
             "maximum": 100,
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -765,6 +794,7 @@ class TestRootModels:
                 {"type": "string", "minLength": 5},
             ],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -777,6 +807,7 @@ class TestRootModels:
             "type": "object",
             "additionalProperties": {"type": "integer"},
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -806,6 +837,7 @@ class TestRootModels:
             "type": "object",
             "additionalProperties": {"$ref": "#/$defs/Item"},
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -858,6 +890,7 @@ class TestLiteralTypes:
             "type": "object",
             "properties": {"field": schema_field},
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -888,6 +921,7 @@ class TestAdditionalProperties:
             },
             "required": ["metadata"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -907,6 +941,7 @@ class TestAdditionalProperties:
             },
             "required": ["data"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -928,6 +963,7 @@ class TestAdditionalProperties:
             },
             "required": ["data"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -945,6 +981,7 @@ class TestAdditionalProperties:
             "properties": {"name": {"type": "string"}},
             "additionalProperties": False,
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -964,6 +1001,7 @@ class TestAdditionalProperties:
             "properties": {"name": {"type": "string"}},
             "additionalProperties": True,
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -971,6 +1009,7 @@ class TestAdditionalProperties:
             name="Alice",
             extra="allowed",
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "name": "Alice",
@@ -990,6 +1029,7 @@ class TestAdditionalProperties:
                 "type": "integer",
             },
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -998,6 +1038,7 @@ class TestAdditionalProperties:
             extra1=10,
             extra2=20,
         )
+
         assert instance.model_dump() == snapshot(
             {
                 "name": "test",
@@ -1015,6 +1056,7 @@ class TestAdditionalProperties:
             },
             "additionalProperties": {"type": "string"},
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema)
 
@@ -1121,6 +1163,7 @@ class TestConverterPerDocument:
                 },
             }
         )
+
         converter = SchemaConverter()
         first = converter.convert_schema(schema, model_name="First")
 
@@ -1145,6 +1188,7 @@ class TestConverterCaching:
                 "required": ["person", "pet"],
             }
         )
+
         model = SchemaConverter().convert_schema(schema)
 
         assert model.model_fields["person"].annotation is not model.model_fields["pet"].annotation
@@ -1196,6 +1240,7 @@ class TestConverterCaching:
                     type="object",
                     properties={"value": Schema(type="string")},
                 )
+
                 ref: str = "#/$defs/TestType"
                 # A def is registered with the name that declares its schema; its nodes are
                 #  addressed by that name, so both halves are filled together.

@@ -28,6 +28,7 @@ class TestPropertyCount:
                 "minProperties": 2,
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1, "b": 2}).model_dump() == snapshot({"a": 1, "b": 2})
@@ -59,6 +60,7 @@ class TestPropertyCount:
                 "maxProperties": 1,
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1}).model_dump() == snapshot({"a": 1})
@@ -87,6 +89,7 @@ class TestPropertyCount:
                 "maxProperties": 2,
             }
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1, "b": 2}).model_dump() == snapshot({"a": 1, "b": 2})
@@ -136,6 +139,7 @@ class TestDependentRequired:
                 "dependentRequired": {"credit_card": ["billing_address", "cvv"]},
             }
         )
+
         model = to_model(schema)
 
         # Trigger absent -> no dependency applies.
@@ -267,6 +271,7 @@ class TestObjectWithoutProperties:
                 "required": ["p"],
             }
         )
+
         model = to_model(schema)
 
         instance = model.model_validate({"p": valid})
@@ -281,6 +286,7 @@ class TestObjectWithoutProperties:
         schema = Schema.model_validate(
             {"type": "object", "additionalProperties": {"type": "integer"}, "required": ["a"]}
         )
+
         model = to_model(schema)
 
         assert model.model_validate({"a": 1}).model_dump() == {"a": 1}
@@ -308,6 +314,7 @@ class TestObjectWithoutProperties:
                 "required": ["p"],
             }
         )
+
         model = to_model(schema)
 
         with pytest.raises(ValidationError) as exc_info:
@@ -466,6 +473,7 @@ class TestModelKeywordsDump:
         schema = Schema.model_validate(
             {"type": "object", "properties": {"r": {"type": "integer"}}, **keywords}
         )
+
         model = to_model(schema)
         dumped = to_model(Schema.model_validate(model.model_json_schema()))
 

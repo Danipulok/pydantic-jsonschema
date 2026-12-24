@@ -73,6 +73,7 @@ class TestFormats:
             "properties": {"count": {"type": "integer", "format": "positive"}},
             "required": ["count"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"positive": PositiveInt})
 
@@ -112,6 +113,7 @@ class TestFormats:
             "properties": {"count": {"type": "integer", "format": "doubled-even"}},
             "required": ["count"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"doubled-even": DoubledEvenInt})
 
@@ -137,6 +139,7 @@ class TestFormats:
             "properties": {"email": {"type": "string", "format": "email-simple"}},
             "required": ["email"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"email-simple": EmailSimple})
 
@@ -183,6 +186,7 @@ class TestFormats:
             },
             "required": ["count", "code"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(
             schema,
@@ -193,6 +197,7 @@ class TestFormats:
             count=5,
             code="ABC",
         )
+
         assert instance.model_dump() == snapshot({"count": 5, "code": "ABC"})
 
         with pytest.raises(ValidationError) as exc_info:
@@ -238,6 +243,7 @@ class TestFormats:
             },
             "required": ["field"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"custom": _CustomType})
 
@@ -260,6 +266,7 @@ class TestFormats:
             },
             "required": ["created_at", "email", "id", "ip"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(
             schema,
@@ -299,6 +306,7 @@ class TestFormats:
             },
             "required": ["email"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"email": Email})
 
@@ -321,6 +329,7 @@ class TestFormats:
             },
             "required": ["created_at"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"date-time": DateTime})
 
@@ -351,6 +360,7 @@ class TestFormats:
             },
             "required": ["id"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"uuid": UUID_FORMAT})
 
@@ -373,6 +383,7 @@ class TestFormats:
             },
             "required": ["ip"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"ipv4": IPv4})
 
@@ -395,6 +406,7 @@ class TestFormats:
             },
             "required": ["website"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(schema, formats={"uri": Uri})
 
@@ -421,6 +433,7 @@ class TestFormats:
             },
             "required": ["email", "website", "created_at", "id", "ip"],
         }
+
         schema = Schema.model_validate(schema_raw)
         model = to_model(
             schema,
@@ -587,6 +600,7 @@ class TestFormatAcceptedForms:
                 "required": ["field"],
             }
         )
+
         model = to_model(schema, formats={"custom": format_type})
 
         assert model(field=value).model_dump() == {"field": expected}
