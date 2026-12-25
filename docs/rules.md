@@ -161,6 +161,11 @@ becomes `dict[str, T]`. Comparing a bare `list` by equality would therefore matc
 A PEP 695 alias resolves to whatever it names, so `type Tags = list[str]` and `ByType(Tags)` are
 interchangeable with `ByType(list[str])`.
 
+A keyword the converter checks beside the type (`not`, `if`, `uniqueItems`, `contains`,
+`minProperties`, `required` on a map, ...) does not change what the node holds, so it does not hide
+the node: `ByType(str)` matches `{"type": "string", "not": {"const": "x"}}`, and `ByType(list)`
+matches an array with `uniqueItems`.
+
 A node whose annotation a [`formats`](formats.md) entry replaced carries the format type, so target
 it with that same type. `ByType(Email)` reaches the email fields; a bare `ByType(str)` reaches only
 the strings no format touched, because `Annotated[str, ...]` is neither equal to `str` nor a

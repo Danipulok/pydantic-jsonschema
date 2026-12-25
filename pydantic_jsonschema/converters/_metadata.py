@@ -1,20 +1,85 @@
 """`Annotated` metadata helpers for array / object value annotations."""
 
-from typing import Annotated, Any, cast
+from collections.abc import Container, Iterator
+from dataclasses import dataclass
+from typing import Annotated, Any, Final, cast, get_args, get_origin, override
 
 import annotated_types
-from pydantic import AfterValidator
+from pydantic import AfterValidator, BeforeValidator
 
 from pydantic_jsonschema._compat import MISSING
+from pydantic_jsonschema.applicators import Applicator
 from pydantic_jsonschema.schema import Schema
 
+from ._object_keywords import DictKeywords
+from ._utils import unwrap
+
 __all__ = [
+    "KeywordAfter",
+    "KeywordBefore",
+    "KeywordLength",
     "annotate",
     "array_metadata",
     "object_dict_metadata",
+    "strip_converter_metadata",
 ]
 
 type AnnotationType = Any
+
+
+# Equal only to itself. `typing` caches `Annotated` by value, so an equal check would hand one
+#  node the annotation built for another, whose checks a `formats` entry may own, and
+#  `strip_converter_metadata` tells the two apart by identity:
+#  https://github.com/python/cpython/blob/0fb18b02c8ad56299d6a2910be0bab8ad601ef24/Lib/typing.py#L2061-L2062
+class _ByIdentity:
+    """Compare equal to the same instance only."""
+
+    __slots__ = ()
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return self is other
+
+    @override
+    def __hash__(self) -> int:
+        return id(self)
+
+
+class KeywordBefore(_ByIdentity, BeforeValidator):
+    """A `BeforeValidator` the converter adds for a keyword, told apart from a rule's."""
+
+    __slots__ = ()
+
+
+class KeywordAfter(_ByIdentity, AfterValidator):
+    """An `AfterValidator` the converter adds for a keyword, told apart from a rule's."""
+
+    __slots__ = ()
+
+
+# Equal only to itself; see `_ByIdentity`.
+@dataclass(frozen=True, slots=True, eq=False)
+class KeywordLength(annotated_types.GroupedMetadata):
+    """The `minProperties` / `maxProperties` bounds the converter adds, told apart from a rule's."""
+
+    min_length: int | None
+    max_length: int | None
+
+    @override
+    def __iter__(self) -> Iterator[annotated_types.BaseMetadata]:
+        if self.min_length is not None:
+            yield annotated_types.MinLen(self.min_length)
+        if self.max_length is not None:
+            yield annotated_types.MaxLen(self.max_length)
+
+
+_CONVERTER_METADATA: Final[tuple[type, ...]] = (
+    Applicator,
+    DictKeywords,
+    KeywordAfter,
+    KeywordBefore,
+    KeywordLength,
+)
 
 
 def _ensure_unique_items(value: list[Any], /) -> list[Any]:
@@ -70,7 +135,7 @@ def array_metadata(schema: Schema, /) -> list[Any]:
     metadata: list[Any] = []
     # `uniqueItems: false` (and absent) imposes no constraint; only `true` enforces.
     if schema.unique_items is True:
-        metadata.append(AfterValidator(_ensure_unique_items))
+        metadata.append(KeywordAfter(_ensure_unique_items))
     return metadata
 
 
@@ -80,11 +145,43 @@ def object_dict_metadata(schema: Schema, /) -> list[Any]:
     :param schema: Object schema mapped to `dict[str, ...]`.
     :returns: Length metadata for `minProperties` / `maxProperties` (add a keyword's check here).
     """
-    metadata: list[Any] = []
+    if schema.min_properties is MISSING and schema.max_properties is MISSING:
+        return []
 
-    if schema.min_properties is not MISSING:
-        metadata.append(annotated_types.MinLen(schema.min_properties))
-    if schema.max_properties is not MISSING:
-        metadata.append(annotated_types.MaxLen(schema.max_properties))
+    return [
+        KeywordLength(
+            min_length=unwrap(schema.min_properties, default=None),
+            max_length=unwrap(schema.max_properties, default=None),
+        ),
+    ]
 
-    return metadata
+
+def strip_converter_metadata(
+    annotation: AnnotationType,
+    /,
+    *,
+    kept: Container[int],
+) -> AnnotationType:
+    """Return the node's type under the keyword checks the converter added last, for `ByType`.
+
+    Only the trailing run of converter checks (`not`, `if`, `uniqueItems`, `minProperties`, a
+    sibling `type`, ...) goes: they never change what type the node holds. The first rule action,
+    `Field` or `formats` metadata stops it, so a one-branch `anyOf` that collapsed to its branch
+    keeps what the branch's own rules and format added, and is not matched a second time.
+
+    :param annotation: A node's annotation, with no `formats` entry substituted.
+    :param kept: The `id` of every metadata item a `formats` entry or a rule action brought, so
+        it stays and stops the strip, even one of a class the converter also adds.
+    :returns: The annotation without its trailing converter checks.
+    """
+    # mypy misreads `get_origin` of an `Any` alias; see `PythonType` in `converters/_utils.py`.
+    if get_origin(annotation) is not Annotated:  # type: ignore[comparison-overlap]
+        return annotation
+
+    host, *metadata = get_args(annotation)
+    while metadata and (
+        isinstance(metadata[-1], _CONVERTER_METADATA) and id(metadata[-1]) not in kept
+    ):
+        metadata.pop()
+
+    return annotate(host, metadata=metadata)

@@ -1,16 +1,20 @@
 """Tests for the `rules` parameter: per-node loading via matchers and actions."""
 
-from typing import TYPE_CHECKING, Annotated, Any, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, override
 
+import annotated_types
 import pytest
 from inline_snapshot import snapshot
 from pydantic import AfterValidator, BaseModel, JsonValue, ValidationError
 from pydantic.functional_validators import ModelWrapValidatorHandler
 
 from pydantic_jsonschema import SchemaConverter, formats, to_model
+from pydantic_jsonschema.applicators import Not
 from pydantic_jsonschema.rules import (
     Action,
     After,
+    AnnotationAction,
     Before,
     ByFunc,
     ByPath,
@@ -95,6 +99,17 @@ _USER_SCHEMA: Final["SchemaRaw"] = {
 
 # An external `$ref` resolved through `refs` to a model built by an earlier `to_model` call.
 _BASE_REF: Final[str] = "https://example.com/base"
+
+
+@dataclass(frozen=True, slots=True)
+class _AddCheck(AnnotationAction):
+    """A custom action adding one of the package's own checks, as a user may write it."""
+
+    check: Not
+
+    @override
+    def metadata(self) -> Not:
+        return self.check
 
 
 def csv_to_list(value: str | list[str]) -> list[str]:
@@ -527,6 +542,175 @@ class TestByTypeParameterization:
         with pytest.raises(ValidationError, match="must have the properties `a`"):
             model(meta={"b": 2})
 
+    @pytest.mark.parametrize(
+        ("target", "node", "value"),
+        [
+            pytest.param(str, {"type": "string", "not": {"const": "x"}}, "a", id="not"),
+            pytest.param(
+                str,
+                {"type": "string", "if": {"const": "x"}, "then": {"maxLength": 1}},
+                "a",
+                id="if",
+            ),
+            pytest.param(list, {"type": "array", "uniqueItems": True}, [1], id="unique-items"),
+            pytest.param(
+                dict,
+                {"type": "object", "minProperties": 1},
+                {"a": 1},
+                id="min-properties",
+            ),
+            pytest.param(
+                dict,
+                {"type": "object", "maxProperties": 1},
+                {"a": 1},
+                id="max-properties",
+            ),
+            pytest.param(
+                str | int,
+                {"type": ["string", "integer"], "anyOf": [{"type": "string"}, {"type": "integer"}]},
+                "a",
+                id="type-beside-any-of",
+            ),
+            pytest.param(
+                formats.Email,
+                {"type": "string", "format": "email", "not": {"const": "a@b.co"}},
+                "c@d.co",
+                id="format-beside-not",
+            ),
+        ],
+    )
+    def test_keyword_checks_keep_the_host_matchable(
+        self,
+        *,
+        target: ByTypeTargetType,
+        node: "SchemaRaw",
+        value: FieldValueType,
+    ) -> None:
+        """A keyword the converter checks beside the type leaves the node matchable by that type."""
+        matched: list[FieldValueType] = []
+
+        def mark(field_value: FieldValueType) -> FieldValueType:
+            matched.append(field_value)
+            return field_value
+
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"p": node}, "required": ["p"]}
+        )
+
+        model = to_model(
+            schema,
+            formats={"email": formats.Email},
+            rules=[
+                Rule(ByType(target), After(mark)),
+            ],
+        )
+
+        model(p=value)
+        assert matched == [value]
+
+    def test_deferred_all_of_base_is_its_bare_reference(self) -> None:
+        """A rule sees a self-referencing `allOf` base as the reference, without its added check."""
+        seen: list[str] = []
+
+        def collect(context: MatchContext) -> bool:
+            if context.path == "/$defs/N/properties/next":
+                seen.append(repr(context.annotation))
+            return False
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"head": {"$ref": "#/$defs/N"}},
+                "$defs": {
+                    "N": {
+                        "type": "object",
+                        "properties": {
+                            "next": {"allOf": [{"$ref": "#/$defs/N"}, {"minProperties": 1}]},
+                        },
+                    }
+                },
+            }
+        )
+
+        to_model(
+            schema,
+            rules=[
+                Rule(ByFunc(collect), After(strip_upper)),
+            ],
+        )
+
+        assert seen == snapshot(["ForwardRef('defsN')"])
+
+    def test_bare_type_misses_a_format_node_beside_not(self) -> None:
+        """`ByType(str)` still skips a format-substituted node when a `not` sits beside it."""
+        matched: list[FieldValueType] = []
+
+        def mark(field_value: FieldValueType) -> FieldValueType:
+            matched.append(field_value)
+            return field_value
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {
+                    "p": {"type": "string", "format": "email", "not": {"const": "a@b.co"}}
+                },
+                "required": ["p"],
+            }
+        )
+
+        model = to_model(
+            schema,
+            formats={"email": formats.Email},
+            rules=[
+                Rule(ByType(str), After(mark)),
+            ],
+        )
+
+        model(p="c@d.co")
+        assert matched == []
+
+    @pytest.mark.parametrize(
+        ("node", "value", "expected"),
+        [
+            pytest.param({"anyOf": [{"type": "string"}]}, "a", "a!", id="any-of"),
+            pytest.param({"oneOf": [{"type": "string"}]}, "a", "a!", id="one-of"),
+            pytest.param(
+                {"anyOf": [{"anyOf": [{"type": "string"}]}]},
+                "a",
+                "a!",
+                id="nested-any-of",
+            ),
+            pytest.param(
+                {"anyOf": [{"type": "string", "format": "email"}]},
+                "a@b.co",
+                "a@b.co",
+                id="format-branch",
+            ),
+        ],
+    )
+    def test_one_branch_composition_matches_once(
+        self,
+        *,
+        node: "SchemaRaw",
+        value: str,
+        expected: str,
+    ) -> None:
+        """A composition of one branch keeps what the branch's rule or format added."""
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"p": node}, "required": ["p"]}
+        )
+
+        model = to_model(
+            schema,
+            formats={"email": formats.Email},
+            rules=[
+                Rule(ByType(str), After(lambda field_value: f"{field_value}!")),
+            ],
+        )
+
+        assert model(p=value).model_dump() == {"p": expected}
+
 
 class TestByTypeFormatTypes:
     """The type passed to `formats` is also the type that targets the nodes it substituted."""
@@ -567,6 +751,188 @@ class TestByTypeFormatTypes:
 
         model(value=value)
         assert len(matched) == 1
+
+    def test_format_type_ending_in_a_constraint(self) -> None:
+        """A `formats` type whose last metadata is a constraint is matched whole."""
+        matched: list[str] = []
+        short = Annotated[str, annotated_types.MaxLen(3)]
+
+        def mark(name: str, /) -> After:
+            def _mark(field_value: FieldValueType) -> FieldValueType:
+                matched.append(name)
+                return field_value
+
+            return After(_mark)
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"p": {"type": "string", "format": "short"}},
+                "required": ["p"],
+            }
+        )
+
+        model = to_model(
+            schema,
+            formats={"short": short},
+            rules=[
+                Rule(ByType(short), mark("short")),
+                Rule(ByType(str), mark("str")),
+            ],
+        )
+
+        model(p="ab")
+        assert matched == ["short"]
+
+    @pytest.mark.parametrize(
+        "node",
+        [
+            {"type": "string", "format": "not-x"},
+            {"anyOf": [{"type": "string", "format": "not-x"}]},
+        ],
+    )
+    def test_format_type_ending_in_a_package_check(self, node: "SchemaRaw") -> None:
+        """A `formats` type ending in one of the package's own checks is matched whole."""
+        matched: list[str] = []
+        not_x = Annotated[str, Not(branch=Literal["x"])]
+
+        def mark(name: str, /) -> After:
+            def _mark(field_value: FieldValueType) -> FieldValueType:
+                matched.append(name)
+                return field_value
+
+            return After(_mark)
+
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"p": node}, "required": ["p"]}
+        )
+
+        model = to_model(
+            schema,
+            formats={"not-x": not_x},
+            rules=[
+                Rule(ByType(str), mark("str")),
+                Rule(ByType(not_x), mark("not-x")),
+            ],
+        )
+
+        model(p="ab")
+        assert matched == ["not-x"]
+
+    @pytest.mark.parametrize(
+        "format_type",
+        [
+            pytest.param(Annotated[str, annotated_types.MaxLen(3)], id="constraint"),
+            pytest.param(Annotated[str, Not(branch=Literal["x"])], id="package-check"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "node",
+        [
+            {"type": "string", "format": "short"},
+            {"anyOf": [{"type": "string", "format": "short"}]},
+            {"anyOf": [{"type": "string", "format": "short"}], "not": {"const": "zz"}},
+        ],
+    )
+    def test_bare_type_misses_a_format_type_ending_in_metadata(
+        self,
+        node: "SchemaRaw",
+        format_type: ByTypeTargetType,
+    ) -> None:
+        """`ByType(str)` skips a `formats` type ending in metadata of its own, wrapped or not."""
+        matched: list[FieldValueType] = []
+
+        def mark(field_value: FieldValueType) -> FieldValueType:
+            matched.append(field_value)
+            return field_value
+
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"p": node}, "required": ["p"]}
+        )
+
+        model = to_model(
+            schema,
+            formats={"short": format_type},
+            rules=[
+                Rule(ByType(str), After(mark)),
+            ],
+        )
+
+        model(p="ab")
+        assert matched == []
+
+    @pytest.mark.parametrize(
+        "node",
+        [
+            {"type": "array", "format": "unique"},
+            {"anyOf": [{"type": "array", "format": "unique"}]},
+        ],
+    )
+    def test_bare_type_misses_a_reused_format_annotation(self, node: "SchemaRaw") -> None:
+        """A `formats` entry reusing a converted annotation keeps its `uniqueItems` check.
+
+        An unformatted `uniqueItems` sibling still matches the rule.
+        """
+        first = to_model(
+            Schema.model_validate(
+                {
+                    "type": "object",
+                    "properties": {"p": {"type": "array", "uniqueItems": True}},
+                    "required": ["p"],
+                }
+            )
+        )
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"p": node, "u": {"type": "array", "uniqueItems": True}},
+                "required": ["p", "u"],
+            }
+        )
+
+        model = to_model(
+            schema,
+            formats={"unique": first.model_fields["p"].rebuild_annotation()},
+            rules=[
+                Rule(ByType(list), After(lambda value: value[::-1])),
+            ],
+        )
+
+        instance = model(
+            p=[1, 2],
+            u=[1, 2],
+        )
+
+        assert instance.model_dump() == {"p": [1, 2], "u": [2, 1]}
+
+    def test_check_from_a_rule_action_stays_on_the_type(self) -> None:
+        """A check a rule action added stays part of the type a parent `ByType` sees."""
+        not_x = Not(branch=Literal["x"])
+        matched: list[FieldValueType] = []
+
+        def mark(field_value: FieldValueType) -> FieldValueType:
+            matched.append(field_value)
+            return field_value
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"p": {"anyOf": [{"type": "string"}]}},
+                "required": ["p"],
+            }
+        )
+
+        model = to_model(
+            schema,
+            rules=[
+                Rule(ByPath("/properties/p/anyOf/0"), _AddCheck(not_x)),
+                Rule(ByType(Annotated[str, not_x]), After(mark)),
+            ],
+        )
+
+        model(p="ab")
+        assert matched == ["ab"]
 
     def test_every_exported_format_type_is_covered(self) -> None:
         """The case table above spans the whole `formats` export list.

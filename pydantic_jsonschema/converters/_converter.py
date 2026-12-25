@@ -19,7 +19,6 @@ from typing import (
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
     GetJsonSchemaHandler,
@@ -55,7 +54,13 @@ from pydantic_jsonschema.schema import DataType, Reference, Schema
 
 from ._discriminator import discriminator_property
 from ._field_kwargs import FieldKind, build_field_kwargs, get_field_default
-from ._metadata import annotate, array_metadata, object_dict_metadata
+from ._metadata import (
+    KeywordBefore,
+    annotate,
+    array_metadata,
+    object_dict_metadata,
+    strip_converter_metadata,
+)
 from ._object_keywords import (
     DictKeywords,
     ObjectKeywords,
@@ -63,7 +68,6 @@ from ._object_keywords import (
     build_property_count_bounds,
     build_undeclared_required,
     merge_keyword,
-    strip_keyword_checks,
 )
 from ._refs import (
     ANNOTATION_KEYWORDS,
@@ -196,6 +200,12 @@ class SchemaConverter:
         self._default_model_name: str = default_model_name
         self._refs: dict[Ref, type[BaseModel]] = refs or {}
         self._formats: dict[FormatName, FormatType] = formats or {}
+        # A check a `formats` entry carries is the format's own, even one of a converter class.
+        self._format_metadata: dict[int, Any] = {
+            id(item): item
+            for format_type in self._formats.values()
+            for item in get_args(unwrap_type_alias(format_type))[1:]
+        }
         self._rules: Sequence[Rule] = rules or ()
         # Keys a rule's validator alike on every model this converter builds, across calls, so a
         #  model deriving from another that the rule also matched overrides it and runs it once.
@@ -208,6 +218,8 @@ class SchemaConverter:
         self._def_names: dict[Ref, str] = {}  # Ref -> `$defs` name declaring its schema
         # Ref -> its `ForwardRef` name, see `_forward_name`
         self._forward_names: dict[Ref, str] = {}
+        # `id` -> metadata a `formats` entry or a rule action brought, held so no `id` is reused.
+        self._kept_metadata: dict[int, Any] = dict(self._format_metadata)
         self._models_cache: dict[_SchemaHashType, type[BaseModel]] = {}
         self._resolution_path: list[str] = []  # Track path for error reporting
         self._pointer_tokens: list[str] = []  # Raw JSON Pointer tokens for the same nodes
@@ -1241,6 +1253,20 @@ class SchemaConverter:
 
         return self._defs_cache.get(branches[0].ref)
 
+    def _format_type(self, schema: Schema, /) -> AnnotationType | None:
+        """Look up the `formats` entry for the schema's `format`.
+
+        :param schema: Schema to check for `format`.
+        :returns: The entry, unwrapped when it is a PEP 695 alias, or `None` without one.
+        """
+        if schema.format is MISSING or schema.format not in self._formats:
+            return None
+
+        # Built-in format types (`Email`, `UUID`, ...) are PEP 695 `type` aliases, i.e.
+        #  `TypeAliasType`. Unwrap to the actual `Annotated` / class they alias so the field
+        #  annotation stays clean (`str`, `uuid.UUID`) instead of the alias wrapper.
+        return unwrap_type_alias(self._formats[schema.format])
+
     def _apply_format(
         self,
         annotation: AnnotationType,
@@ -1266,15 +1292,9 @@ class SchemaConverter:
         :raises SchemaConversionError: If the matching `formats` entry is not a type or
             `Annotated` type.
         """
-        if schema.format is MISSING or schema.format not in self._formats:
+        format_type = self._format_type(schema)
+        if format_type is None:
             return annotation
-
-        format_type = self._formats[schema.format]
-
-        # Built-in format types (`Email`, `UUID`, ...) are PEP 695 `type` aliases, i.e.
-        #  `TypeAliasType`. Unwrap to the actual `Annotated` / class they alias so the field
-        #  annotation stays clean (`str`, `uuid.UUID`) instead of the alias wrapper.
-        format_type = unwrap_type_alias(format_type)
 
         # mypy misreads `get_origin` of an `Any` alias; see `PythonType` in `converters/_utils.py`.
         if get_origin(format_type) is not Annotated and not isinstance(format_type, type):  # type: ignore[comparison-overlap]
@@ -1331,16 +1351,26 @@ class SchemaConverter:
         if not self._rules:
             return annotation
 
+        # A matcher sees the type the node holds: the `formats` entry when one replaced the
+        #  annotation, else the host under the converter's own keyword checks, so a `not` or a
+        #  `uniqueItems` beside the type does not hide the node from `ByType`.
+        format_type = self._format_type(schema)
         context = MatchContext(
             schema=schema,
-            annotation=strip_keyword_checks(annotation),
+            annotation=(
+                strip_converter_metadata(annotation, kept=self._kept_metadata)
+                if format_type is None
+                else format_type
+            ),
             path=self._current_pointer(),
         )
 
         result: AnnotationType = annotation
         for rule in self._rules:
             if isinstance(rule.action, AnnotationAction) and rule.matcher.matches(context):
-                result = Annotated[result, rule.action.metadata()]
+                metadata = rule.action.metadata()
+                self._kept_metadata[id(metadata)] = metadata
+                result = Annotated[result, metadata]
         return result
 
     def _child_annotation(
@@ -1598,7 +1628,7 @@ class SchemaConverter:
             adapter.validate_python(value)
             return value
 
-        return cast("type", Annotated[annotation, BeforeValidator(_check)])
+        return cast("type", Annotated[annotation, KeywordBefore(_check)])
 
     @staticmethod
     def _host_type_guard(
@@ -1819,7 +1849,7 @@ class SchemaConverter:
             return value
 
         annotation = ForwardRef(self._forward_name(producer.ref))
-        return cast("type", Annotated[annotation, BeforeValidator(_check)])
+        return cast("type", Annotated[annotation, KeywordBefore(_check)])
 
     def _one_of_annotation(
         self,

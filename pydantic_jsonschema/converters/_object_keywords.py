@@ -8,14 +8,14 @@ converter-aware ones (`dependentSchemas` / `patternProperties` / `propertyNames`
 """
 
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Any, Protocol, get_args, get_origin, override
+from typing import Any, Protocol, override
 
 from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 
 from pydantic_jsonschema._compat import MISSING
-from pydantic_jsonschema.applicators import IfType, ObjectApplicator
+from pydantic_jsonschema.applicators import ObjectApplicator
 from pydantic_jsonschema.schema import Schema
 
 from ._utils import unwrap
@@ -28,7 +28,6 @@ __all__ = [
     "build_property_count_bounds",
     "build_undeclared_required",
     "merge_keyword",
-    "strip_keyword_checks",
 ]
 
 type PythonType = Any
@@ -262,21 +261,3 @@ def merge_keyword(
         return {**json_schema, "allOf": [*json_schema["allOf"], *keyword["allOf"]]}
 
     return {"allOf": [json_schema, keyword]}
-
-
-def strip_keyword_checks(annotation: PythonType, /) -> PythonType:
-    """Return the host under the type-specific keyword checks, so a rule matches it by type.
-
-    :param annotation: A node's annotation.
-    :returns: The host (`dict[str, ...]`, `Any`, a union, ...) when `DictKeywords` and `IfType`
-        gates are its only metadata, else `annotation`.
-    """
-    # mypy misreads `get_origin` of an `Any` alias; see `PythonType` in `converters/_utils.py`.
-    if get_origin(annotation) is not Annotated:  # type: ignore[comparison-overlap]
-        return annotation
-
-    origin, *metadata = get_args(annotation)
-    if not all(isinstance(item, (DictKeywords, IfType)) for item in metadata):
-        return annotation
-
-    return origin
