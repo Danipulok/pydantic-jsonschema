@@ -112,8 +112,8 @@ _VALIDATOR_NUMBERS: Final[Iterator[int]] = count()
 _FORMAT_KEPT_METADATA: Final[tuple[type[Applicator], ...]] = (IfType, Not, IfThenElse)
 # The `Schema` field holding the `required` keyword.
 _REQUIRED_FIELD: Final = "required"
-# Object keywords (`Schema` field names). An untyped schema carrying any of them still applies
-#  them to object instances.
+# Object keywords (`Schema` field names). Beside no `type`, a `type` list, `anyOf`, `oneOf`,
+#  `enum` or `const`, they still apply to object instances.
 _OBJECT_KEYWORDS: Final[tuple[str, ...]] = (
     "properties",
     "additional_properties",
@@ -1588,6 +1588,7 @@ class SchemaConverter:
         if schema.enum is not MISSING or schema.const is not MISSING:
             annotation: type | ForwardRef = self._literal_annotation(schema)
             composition_annotation: type | None = None
+            object_host: bool = False
         else:
             # `anyOf` / `oneOf` / `allOf` -> union or nested model; else `type` (or `Any`).
             composition_annotation = self._composition_annotation(schema)
@@ -1596,6 +1597,8 @@ class SchemaConverter:
                 if composition_annotation is not None
                 else self._type_annotation(schema)
             )
+
+            object_host = composition_annotation is None and schema.type == DataType.OBJECT
 
         # `not` and `if` / `then` / `else` are checked against the raw value before the host type,
         #  attached as `Annotated` wrap-validator metadata. An object model built for this schema
@@ -1613,7 +1616,48 @@ class SchemaConverter:
             type_gate = self._build_type_gate(branch_schema, data_type=data_type)
             annotation = cast("type", Annotated[annotation, type_gate])
 
+        # Only the object conversion carries the object keywords; any other host (no `type`, a
+        #  `type` list, a composition, `enum`) checks object instances through `IfObject`.
+        if not object_host and _declares_object_keyword(schema):
+            annotation = cast("type", Annotated[annotation, self._build_object_gate(schema)])
+
         return annotation
+
+    def _build_object_gate(
+        self,
+        schema: Schema,
+        /,
+    ) -> IfObject:
+        """Build the gate checking the object keywords on object instances only.
+
+        :param schema: Schema setting at least one object keyword.
+        :returns: An `IfObject` validator over the object keywords, registered for namespace
+            binding.
+        """
+        keywords: dict[str, Any] = {
+            name: getattr(schema, name)
+            for name in _OBJECT_KEYWORDS
+            if getattr(schema, name) is not MISSING
+        }
+
+        # The gate is the node's object half, so a rule matching the node's title or custom keys
+        #  still finds the model it builds.
+        annotations: dict[str, Any] = {
+            name: getattr(schema, name)
+            for name in ANNOTATION_KEYWORDS
+            if getattr(schema, name) is not MISSING
+        }
+
+        object_schema = Schema().model_copy(
+            update={
+                **(schema.model_extra or {}),
+                **annotations,
+                **keywords,
+                "type": DataType.OBJECT,
+            },
+        )
+
+        return self._register(IfObject(branch=self._object_annotation(object_schema)))
 
     def _build_type_gate(
         self,
@@ -1955,22 +1999,6 @@ class SchemaConverter:
 
         if schema.type is not MISSING:
             return self._host_type_guard(schema.type)
-
-        if _declares_object_keyword(schema):
-            # `not` and `if` / `then` / `else` stay on the raw value, beside `IfObject`, which also
-            #  checks a value that is not an object; the branch would check an object twice.
-            update: dict[str, Any] = {
-                "type": DataType.OBJECT,
-                "defs": MISSING,
-                "not_": MISSING,
-                "if_": MISSING,
-                "then": MISSING,
-                "else_": MISSING,
-            }
-
-            object_schema = schema.model_copy(update=update)
-            if_object = self._register(IfObject(branch=self._object_annotation(object_schema)))
-            return cast("type", Annotated[Any, if_object])
 
         # `Any` is a valid annotation but is not a `type`, so `pyright` rejects it under the
         #  `-> type` return; the same `Any`-as-annotation pattern recurs below for `item_type`.

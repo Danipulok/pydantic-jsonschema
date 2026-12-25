@@ -125,7 +125,7 @@ Use this table as the quick reference for what each JSON Schema feature becomes.
 | `patternProperties`                          | regex-keyed property-value subschemas       | `PatternProperties` validator       |
 | `propertyNames`                              | schema every property name must match       | `PropertyNames` validator           |
 | `additionalProperties` + `patternProperties` | keys no pattern names                       | `dict` value type, or a validator   |
-| object keywords without `type`               | objects checked, any other value passes     | `IfObject` validator                |
+| object keywords beside another host          | objects checked, any other value passes     | `IfObject` validator                |
 | keywords of a type `type` does not pin       | values of their type checked, others pass   | `IfType` validator                  |
 | `format` with validators                     | configured format validation                | see [Formats](formats.md)           |
 | `title`, `model_name`, `default_model_name`  | generated class name                        | `User`, `CustomUser`, `Model`       |
@@ -144,8 +144,6 @@ but do not affect the generated model.
   `$ref` URLs are not fetched.
 - `pattern` is compiled by Pydantic's default Rust regex engine, which does not support
   ECMA-262 lookarounds, so such patterns fail at model build time.
-- In a multi-type union (`{"type": ["object", "string"], "properties": {...}}`) the `object`
-  branch is validated as a plain `dict[str, Any]`; sibling `properties` are not applied.
 - `format` is metadata unless a matching entry is passed in `formats`. Built-in aliases cover all
   19 spec-defined formats, some with minor differences from the spec; see [Formats](formats.md).
 - In an `allOf` that is not over object models, the first branch produces the value and the other
@@ -169,7 +167,8 @@ but do not affect the generated model.
 - A renamed property in one `allOf` branch and a property spelled like its field name in another
   (`_id`, whose field is `id_`, and `id_`) raise `SchemaConversionError`, since the combined model
   would give both one field.
-- Object keywords on a schema without `type` are checked at validation time, but
+- Object keywords on a schema whose value is not built as an object (no `type`, a `type` list,
+  `anyOf` / `oneOf`, `enum`, `const`) check an object instance but do not shape it, and
   `model_json_schema()` does not emit them.
 
 ## Common Conversions

@@ -22,7 +22,8 @@ __all__ = ["IfObject"]
 class IfObject(IfType):
     """Validate mapping inputs against an object annotation, and pass every other input through.
 
-    Carried by an untyped schema (`Any`), whose host type cannot express the keywords.
+    Carried by a schema whose host type cannot express the keywords: no `type`, a `type` list,
+    `anyOf` / `oneOf`, `enum` or `const`.
     """
 
     def __init__(

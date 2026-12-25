@@ -303,6 +303,7 @@ class TestObjectWithoutProperties:
         "host",
         [
             pytest.param({}, id="untyped"),
+            pytest.param({"anyOf": [{}]}, id="any-of"),
         ],
     )
     @pytest.mark.parametrize(
