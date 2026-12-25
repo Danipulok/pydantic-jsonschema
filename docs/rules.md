@@ -94,9 +94,10 @@ it matched.
 `ModelBefore` and `ModelWrap` run ahead of every keyword the node's model checks as a whole
 (`propertyNames`, `patternProperties`, `additionalProperties` beside `patternProperties` or
 `properties`, `dependentSchemas`, `minProperties`, `maxProperties`, `dependentRequired`, `not`,
-`if` / `then` / `else`), so those keywords check the mapping `func` returns. A schema without
-`type` keeps the raw input as its value, so there `func` feeds only the object keywords, and `not`
-and `if` / `then` / `else` check the raw input.
+`if` / `then` / `else`), so those keywords check the mapping `func` returns. A schema whose value
+is not built as an object (no `type`, a `type` list, `anyOf` / `oneOf`, `enum`, `const`) keeps the
+raw input as its value, so there `func` feeds only the object keywords, and `not` and `if` /
+`then` / `else` check the raw input.
 
 ```python title="rules_model_after.py"
 from pydantic import BaseModel

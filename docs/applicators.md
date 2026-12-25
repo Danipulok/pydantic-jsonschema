@@ -36,7 +36,7 @@ them directly on your own Pydantic models.
 | `patternProperties` | `PatternProperties` | property values whose name matches a regex |
 | `propertyNames` | `PropertyNames` | every property name |
 | `additionalProperties` beside `properties`, or `false` beside `patternProperties` | `AdditionalProperties` | the values of properties no `properties` name and no pattern matches |
-| object keywords without `type` | `IfObject` | the whole instance, when it is an object |
+| object keywords without `type`, beside a `type` list, `anyOf` / `oneOf`, `enum` or `const` | `IfObject` | the whole instance, when it is an object |
 | number / string / array keywords that `type` does not pin | `IfType` | the whole instance, when it is of the keywords' type |
 
 `Not`, `OneOf`, `AllOf`, `IfThenElse` and `DependentSchemas` are *in-place* applicators (they
