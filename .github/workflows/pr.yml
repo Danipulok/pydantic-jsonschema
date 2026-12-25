@@ -1,21 +1,17 @@
 name: PR
 
-# `pull_request_target` is required so the title check works on PRs from
-#  forks (it needs the base-repo token to read PR metadata). This workflow
-#  never checks out or runs untrusted PR code, so the elevated context is
-#  safe, hence the `dangerous-triggers` suppression.
+# `pull_request`, not `pull_request_target`: both jobs only read the PR, which a fork PR's
+#  read-only token allows, and GitHub blocks `pull_request_target` on public repositories by
+#  default, so that run ended in `startup_failure`.
+#  https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, edited, synchronize]
 
 permissions:
   pull-requests: read
 
-# Cancel superseded runs of the SAME pull request. Keyed on the PR number rather than
-#  `github.ref`, which under `pull_request_target` is the repository DEFAULT branch: every PR
-#  into `main` then shared one group and each new one aborted the others' title check with
-#  `Canceling since a higher priority waiting request for PR-refs/heads/main exists`.
-#  https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target
+# Cancel superseded runs of the same pull request.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
