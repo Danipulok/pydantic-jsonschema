@@ -4,6 +4,7 @@ See: https://json-schema.org/draft/2020-12/json-schema-core#section-10.3.2.2
 """
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import override
 
@@ -85,7 +86,7 @@ class PatternProperties(ObjectApplicator):
         :returns: The input unchanged when every matched value validates.
         :raises ValueError: When a matching property's value does not validate.
         """
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
 
         for name, value in data.items():
