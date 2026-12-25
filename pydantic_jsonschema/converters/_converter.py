@@ -206,6 +206,8 @@ class SchemaConverter:
         """Drop what the last conversion filled: a `$ref` means another def in each document."""
         self._defs_cache: dict[Ref, Schema] = {}
         self._def_names: dict[Ref, str] = {}  # Ref -> `$defs` name declaring its schema
+        # Ref -> its `ForwardRef` name, see `_forward_name`
+        self._forward_names: dict[Ref, str] = {}
         self._models_cache: dict[_SchemaHashType, type[BaseModel]] = {}
         self._resolution_path: list[str] = []  # Track path for error reporting
         self._pointer_tokens: list[str] = []  # Raw JSON Pointer tokens for the same nodes
@@ -983,14 +985,37 @@ class SchemaConverter:
     def _get_forward_refs_namespace(self) -> dict[str, type[BaseModel]]:
         """Get namespace for forward reference resolution."""
         namespace: dict[str, type[BaseModel]] = {
-            sanitize_identifier(ref): self._get_model(ref) for ref in self._defs_cache
+            self._forward_name(ref): self._get_model(ref) for ref in self._defs_cache
         }
 
         # Pre-built ref models take precedence over generated ones.
         for ref, model in self._refs.items():
-            namespace[sanitize_identifier(ref)] = model
+            namespace[self._forward_name(ref)] = model
 
         return namespace
+
+    def _forward_name(self, ref: Ref, /) -> str:
+        """Name the `ForwardRef` of a reference, unique within the document.
+
+        `#/$defs/a-b` and `#/$defs/ab` sanitize alike, so the later one takes a numbered suffix
+        and the namespace keeps both.
+
+        :param ref: The reference.
+        :returns: A Python identifier no other reference of the document has.
+        """
+        if ref not in self._forward_names:
+            base: str = sanitize_identifier(ref)
+            taken: set[str] = set(self._forward_names.values())
+
+            name: str = base
+            suffix: int = 2
+            while name in taken:
+                name = f"{base}_{suffix}"
+                suffix += 1
+
+            self._forward_names[ref] = name
+
+        return self._forward_names[ref]
 
     def _get_model(
         self,
@@ -1689,10 +1714,30 @@ class SchemaConverter:
         # A ref to a def whose model is still being built (a recursive or mutual `$ref`)
         #  must defer: returning its half-built model would recurse forever. The `ForwardRef`
         #  is bound once every def model exists (`_rebuild_def_models` / `_bind_forward_refs`).
-        if self._is_building(reference.ref):
-            return ForwardRef(sanitize_identifier(reference.ref))
+        if self._must_defer(reference.ref):
+            return ForwardRef(self._forward_name(reference.ref))
 
         return self._get_model(reference.ref)
+
+    def _must_defer(self, ref: Ref, /) -> bool:
+        """Tell whether a def, or one it inherits from through `allOf`, is still being built.
+
+        Building a def that inherits from a half-built one would build that base a second time,
+        so the def and every other `$ref` to that base would hold two different classes. Deferred
+        to a `ForwardRef`, it is built later by the defs loop, once its base exists.
+
+        :param ref: The def a field `$ref` points at.
+        :returns: Whether the def, or one of its `allOf` bases at any depth, is mid-build.
+        """
+        bases: set[Ref] = {ref}
+        pending: list[Ref] = [ref]
+        while pending:
+            schema = self._defs_cache.get(pending.pop())
+            found = set() if schema is None else _all_of_refs(schema) - bases
+            bases |= found
+            pending.extend(found)
+
+        return any(self._is_building(base) for base in bases)
 
     @staticmethod
     def _literal_annotation(
@@ -1756,7 +1801,7 @@ class SchemaConverter:
         :returns: The nested model, or the `ForwardRef` checked by the rest of the schema.
         """
         producer, *rest = unwrap(schema.all_of, default=[])
-        if not isinstance(producer, Reference) or not self._is_building(producer.ref):
+        if not isinstance(producer, Reference) or not self._must_defer(producer.ref):
             return self._build_model(schema)
 
         remainder = schema.model_copy(update={"all_of": rest or MISSING})
@@ -1773,7 +1818,7 @@ class SchemaConverter:
             adapter.validate_python(value)
             return value
 
-        annotation = ForwardRef(sanitize_identifier(producer.ref))
+        annotation = ForwardRef(self._forward_name(producer.ref))
         return cast("type", Annotated[annotation, BeforeValidator(_check)])
 
     def _one_of_annotation(
@@ -2051,6 +2096,19 @@ def _build_object_keywords(schema: Schema, /) -> ObjectKeywords | None:
         checks=checks,
         keywords=keywords,
     )
+
+
+def _all_of_refs(schema: Schema, /) -> set[Ref]:
+    """Collect the `$ref`s of a schema's `allOf` branches, inline branches included.
+
+    :param schema: The schema whose bases to collect.
+    :returns: Every def it inherits from directly.
+    """
+    refs: set[Ref] = set()
+    for branch in unwrap(schema.all_of, default=[]):
+        refs |= {branch.ref} if isinstance(branch, Reference) else _all_of_refs(branch)
+
+    return refs
 
 
 def _declares_object_keyword(schema: Schema, /) -> bool:
