@@ -11,7 +11,7 @@ from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.applicators import Applicator
 from pydantic_jsonschema.schema import Schema
 
-from ._object_keywords import DictKeywords
+from ._object_keywords import DictKeywords, PatternKeys
 from ._utils import unwrap
 
 __all__ = [
@@ -79,6 +79,7 @@ _CONVERTER_METADATA: Final[tuple[type, ...]] = (
     KeywordAfter,
     KeywordBefore,
     KeywordLength,
+    PatternKeys,
 )
 
 

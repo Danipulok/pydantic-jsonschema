@@ -34,6 +34,7 @@ from pydantic_core import CoreSchema
 from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema._utils import sanitize_identifier, unwrap_type_alias
 from pydantic_jsonschema.applicators import (
+    AdditionalProperties,
     AllOf,
     Applicator,
     Contains,
@@ -64,6 +65,7 @@ from ._metadata import (
 from ._object_keywords import (
     DictKeywords,
     ObjectKeywords,
+    PatternKeys,
     build_dependent_required,
     build_property_count_bounds,
     build_undeclared_required,
@@ -762,13 +764,14 @@ class SchemaConverter:
         """Collect the object-level applicators declared on an object schema.
 
         :param schema: Object schema to read keywords from.
-        :returns: The `dependentSchemas` / `patternProperties` / `propertyNames` applicators
-            present on the schema (empty when none apply).
+        :returns: The `dependentSchemas` / `patternProperties` / `propertyNames` /
+            `additionalProperties` applicators present on the schema (empty when none apply).
         """
         builders = (
             self._build_dependent_schemas(schema),
             self._build_pattern_properties(schema),
             self._build_property_names(schema),
+            self._build_additional_properties(schema),
         )
 
         return [applicator for applicator in builders if applicator is not None]
@@ -891,6 +894,48 @@ class SchemaConverter:
                 branches[pattern] = self._constrained_annotation(sub_schema)
 
         return self._register(PatternProperties(branches=branches))
+
+    def _build_additional_properties(
+        self,
+        schema: Schema,
+        /,
+    ) -> AdditionalProperties | None:
+        """Build the `additionalProperties` applicator where the host cannot express it.
+
+        A model's `extra` setting sees every key, so it cannot leave out a key a pattern matches,
+        and a model never checks its extra values; the host then allows extra keys and this checks
+        the rest. A `dict[str, T]` host checks them itself, with `PatternKeys` beside patterns.
+
+        :param schema: Object schema.
+        :returns: An `AdditionalProperties` applicator, or `None` when the host expresses the
+            keyword itself (a `dict[str, T]` host, or `false` with no `patternProperties`).
+        """
+        additional = schema.additional_properties
+        if isinstance(additional, bool) or additional is MISSING:
+            if additional is not False or schema.pattern_properties is MISSING:
+                return None
+
+            return self._register(
+                AdditionalProperties(
+                    declared=_declared_names(schema),
+                    patterns=_pattern_names(schema),
+                    forbidden=True,
+                ),
+            )
+
+        if schema.properties is MISSING:
+            return None
+
+        with self._track_path("additionalProperties"):
+            branch = self._constrained_annotation(additional)
+
+        return self._register(
+            AdditionalProperties(
+                declared=_declared_names(schema),
+                patterns=_pattern_names(schema),
+                branch=branch,
+            ),
+        )
 
     def _build_property_names(
         self,
@@ -1442,7 +1487,9 @@ class SchemaConverter:
         #  https://github.com/pydantic/pydantic/blob/ea492e04654ab7f7a1f9287ea912419452ead4dd/pydantic/_internal/_config.py#L293
         config: ConfigDict = {"serialize_by_alias": True, "protected_namespaces": ()}
 
-        if schema.additional_properties is False:
+        # Beside `patternProperties`, `false` still lets matched keys through, which `extra` cannot
+        #  say, so `AdditionalProperties` rejects the rest.
+        if schema.additional_properties is False and schema.pattern_properties is MISSING:
             config["extra"] = "forbid"
         else:
             config["extra"] = "allow"
@@ -1921,12 +1968,6 @@ class SchemaConverter:
                 "else_": MISSING,
             }
 
-            # The `dict` host would type pattern-matched values by `additionalProperties` too, and
-            #  `false` would build it with `extra="forbid"`: either rejects valid input, so only
-            #  `patternProperties` checks them.
-            if schema.pattern_properties is not MISSING:
-                update["additional_properties"] = MISSING
-
             object_schema = schema.model_copy(update=update)
             if_object = self._register(IfObject(branch=self._object_annotation(object_schema)))
             return cast("type", Annotated[Any, if_object])
@@ -2043,15 +2084,17 @@ class SchemaConverter:
         if schema.properties is not MISSING:
             return self._build_model(schema)
 
-        if schema.additional_properties is False:
-            return self._build_model(schema)
-
         if isinstance(schema.additional_properties, (Schema, Reference)):
             with self._track_path("additionalProperties"):
                 value_annotation = self._child_annotation(schema.additional_properties)
 
             dict_annotation = dict[str, value_annotation]  # type: ignore[valid-type]
             return self._object_dict_annotation(dict_annotation, schema=schema)
+
+        # Beside `patternProperties`, `AdditionalProperties` refuses the keys no pattern matches, so
+        #  `false` stays a `dict[str, Any]` host rather than a model forbidding every extra key.
+        if schema.additional_properties is False and schema.pattern_properties is MISSING:
+            return self._build_model(schema)
 
         return self._object_dict_annotation(dict[str, Any], schema=schema)
 
@@ -2070,6 +2113,10 @@ class SchemaConverter:
             object keyword is set.
         """
         metadata: list[Any] = object_dict_metadata(schema)
+        if isinstance(schema.additional_properties, (Schema, Reference)) and (
+            patterns := _pattern_names(schema)
+        ):
+            metadata.insert(0, PatternKeys(patterns=patterns))
 
         checks = [
             check
@@ -2093,6 +2140,24 @@ class SchemaConverter:
             metadata.append(dict_keywords)
 
         return annotate(annotation, metadata=metadata)
+
+
+def _declared_names(schema: Schema, /) -> list[str]:
+    """Return the property names an object schema declares.
+
+    :param schema: Object schema.
+    :returns: The `properties` keys (empty when `properties` is absent).
+    """
+    return [] if schema.properties is MISSING else list(schema.properties)
+
+
+def _pattern_names(schema: Schema, /) -> list[str]:
+    """Return the patterns an object schema declares.
+
+    :param schema: Object schema.
+    :returns: The `patternProperties` keys (empty when `patternProperties` is absent).
+    """
+    return [] if schema.pattern_properties is MISSING else list(schema.pattern_properties)
 
 
 def _build_object_keywords(schema: Schema, /) -> ObjectKeywords | None:

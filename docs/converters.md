@@ -124,6 +124,7 @@ Use this table as the quick reference for what each JSON Schema feature becomes.
 | `dependentSchemas`                           | conditionally applied object subschema      | `DependentSchemas` validator        |
 | `patternProperties`                          | regex-keyed property-value subschemas       | `PatternProperties` validator       |
 | `propertyNames`                              | schema every property name must match       | `PropertyNames` validator           |
+| `additionalProperties` + `patternProperties` | keys no pattern names                       | `dict` value type, or a validator   |
 | object keywords without `type`               | objects checked, any other value passes     | `IfObject` validator                |
 | keywords of a type `type` does not pin       | values of their type checked, others pass   | `IfType` validator                  |
 | `format` with validators                     | configured format validation                | see [Formats](formats.md)           |
@@ -145,8 +146,6 @@ but do not affect the generated model.
   ECMA-262 lookarounds, so such patterns fail at model build time.
 - In a multi-type union (`{"type": ["object", "string"], "properties": {...}}`) the `object`
   branch is validated as a plain `dict[str, Any]`; sibling `properties` are not applied.
-- On objects that declare both `properties` and a schema-valued `additionalProperties`,
-  extra fields are accepted (`extra="allow"`) but their values are not validated against the `additionalProperties` schema.
 - `format` is metadata unless a matching entry is passed in `formats`. Built-in aliases cover all
   19 spec-defined formats, some with minor differences from the spec; see [Formats](formats.md).
 - In an `allOf` that is not over object models, the first branch produces the value and the other
@@ -160,6 +159,9 @@ but do not affect the generated model.
   where it sets none.
 - A root `$ref` returns the model of its target, as a root `allOf` over one definition does, so
   `model_name` does not rename it.
+- `patternProperties` checks the values it covers but keeps them as given, so a rule at its path
+  runs and its result is dropped. So does `additionalProperties` on an object built as a model; on
+  a map (no `properties`) its values come out converted.
 - An object `allOf` branch with `additionalProperties: false` is inherited and also checked on its
   own, since the combined model keeps one `extra` setting. So is a branch with a property that
   another branch or the schema's own `properties` declares again, since the model keeps one field
@@ -167,12 +169,6 @@ but do not affect the generated model.
 - A renamed property in one `allOf` branch and a property spelled like its field name in another
   (`_id`, whose field is `id_`, and `id_`) raise `SchemaConversionError`, since the combined model
   would give both one field.
-- `patternProperties` validates the values of matching property names, but combined with
-  `additionalProperties: false` a pattern-matched extra key is still rejected by `extra="forbid"`
-  (the generated model cannot express "allow keys matching this regex").
-  With a schema-valued `additionalProperties` and no `properties`, an object typed `object`
-  validates every value against `additionalProperties`, pattern-matched keys included. An untyped
-  object with `patternProperties` ignores `additionalProperties`, `false` included.
 - Object keywords on a schema without `type` are checked at validation time, but
   `model_json_schema()` does not emit them.
 

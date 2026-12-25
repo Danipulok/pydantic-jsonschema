@@ -79,10 +79,11 @@ Model actions pair with `ByPath` / `ByFunc`. `ByType` never matches a model node
 does not exist yet when the matcher runs, so the node has no resolved annotation, and
 `MatchContext.is_model` is `True` there. A `$ref`'d definition is matched where it is declared
 (`/$defs/User`), never at a property that refers to it, and becomes a model whatever its shape.
-An inline object with no `properties`, no `allOf` and no `additionalProperties: false` (a bare
-`{"type": "object"}` or a map of `additionalProperties`) becomes a `dict` field, not a model, so
-it takes annotation actions and no model action. A rule that matches an `allOf` base and the
-model built over it runs once on each instance, not once per model it matched.
+An inline object with no `properties`, no `allOf` and no `additionalProperties: false` without
+`patternProperties` (a bare `{"type": "object"}` or a map of `additionalProperties`) becomes a
+`dict` field, not a model, so it takes annotation actions and no model action. A rule that
+matches an `allOf` base and the model built over it runs once on each instance, not once per model
+it matched.
 
 | Action              | Pydantic wrapper                 | What `func` receives                    |
 |---------------------|----------------------------------|-----------------------------------------|
@@ -91,10 +92,11 @@ model built over it runs once on each instance, not once per model it matched.
 | `ModelWrap(func)`   | `model_validator(mode="wrap")`   | the raw input and a `handler` to build  |
 
 `ModelBefore` and `ModelWrap` run ahead of every keyword the node's model checks as a whole
-(`propertyNames`, `patternProperties`, `dependentSchemas`, `minProperties`, `maxProperties`,
-`dependentRequired`, `not`, `if` / `then` / `else`), so those keywords check the mapping `func`
-returns. A schema without `type` keeps the raw input as its value, so there `func` feeds only
-the object keywords, and `not` and `if` / `then` / `else` check the raw input.
+(`propertyNames`, `patternProperties`, `additionalProperties` beside `patternProperties` or
+`properties`, `dependentSchemas`, `minProperties`, `maxProperties`, `dependentRequired`, `not`,
+`if` / `then` / `else`), so those keywords check the mapping `func` returns. A schema without
+`type` keeps the raw input as its value, so there `func` feeds only the object keywords, and `not`
+and `if` / `then` / `else` check the raw input.
 
 ```python title="rules_model_after.py"
 from pydantic import BaseModel
