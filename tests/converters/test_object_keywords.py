@@ -1,5 +1,7 @@
 """Tests for object-keyword validators (`minProperties` / `dependentRequired` / `required`)."""
 
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -18,6 +20,17 @@ __all__: list[str] = []
 
 class TestPropertyCount:
     """Tests for `minProperties` / `maxProperties` enforcement."""
+
+    def test_min_properties_object_on_any_mapping(self) -> None:
+        """Test `minProperties` on an object model counts the keys of any mapping input."""
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"a": {"type": "integer"}}, "minProperties": 2}
+        )
+
+        model = to_model(schema)
+
+        with pytest.raises(ValidationError, match="at least `2` properties"):
+            model.model_validate(MappingProxyType({"a": 1}))
 
     def test_min_properties_object(self) -> None:
         """Test `minProperties` on an object with declared properties."""
@@ -227,6 +240,7 @@ class TestObjectWithoutProperties:
         ("keywords", "valid", "invalid"),
         [
             pytest.param({"required": ["a"]}, {"a": 1}, {"b": 1}, id="required"),
+            pytest.param({"minProperties": 1}, {"a": 1}, {}, id="min-properties"),
             pytest.param(
                 {"dependentRequired": {"a": ["b"]}},
                 {"a": 1, "b": 2},
@@ -255,6 +269,7 @@ class TestObjectWithoutProperties:
             pytest.param({"additionalProperties": {"type": "integer"}}, id="schema-values"),
         ],
     )
+    @pytest.mark.parametrize("container", [dict, MappingProxyType])
     def test_nested_object_keyword(
         self,
         *,
@@ -262,8 +277,9 @@ class TestObjectWithoutProperties:
         valid: dict[str, Any],
         invalid: dict[str, Any],
         values: SchemaRaw,
+        container: Callable[[dict[str, Any]], Mapping[str, Any]],
     ) -> None:
-        """Test a nested object with no `properties` checks its object keywords and stays a dict."""
+        """Test a nested object with no `properties` checks its object keywords on any mapping."""
         schema = Schema.model_validate(
             {
                 "type": "object",
@@ -274,12 +290,47 @@ class TestObjectWithoutProperties:
 
         model = to_model(schema)
 
-        instance = model.model_validate({"p": valid})
+        instance = model.model_validate({"p": container(valid)})
         assert type(vars(instance)["p"]) is dict
         assert instance.model_dump() == {"p": valid}
 
+        data: dict[str, Mapping[str, Any]] = {"p": container(invalid)}
+
         with pytest.raises(ValidationError):
-            model.model_validate({"p": invalid})
+            model.model_validate(data)
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            pytest.param({}, id="untyped"),
+            pytest.param({"anyOf": [{}]}, id="any-of"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("keywords", "invalid"),
+        [
+            pytest.param({"required": ["y"]}, {}, id="required"),
+            pytest.param({"properties": {"y": {"type": "string"}}}, {"y": 1}, id="properties"),
+        ],
+    )
+    def test_untyped_object_keyword_on_any_mapping(
+        self,
+        *,
+        host: SchemaRaw,
+        keywords: SchemaRaw,
+        invalid: dict[str, Any],
+    ) -> None:
+        """Test object keywords beside a host that is not an object check any mapping input."""
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"p": {**host, **keywords}}, "required": ["p"]}
+        )
+
+        model = to_model(schema)
+
+        data: dict[str, Mapping[str, Any]] = {"p": MappingProxyType(invalid)}
+
+        with pytest.raises(ValidationError):
+            model.model_validate(data)
 
     def test_root_object_keyword(self) -> None:
         """Test a root object with schema-valued `additionalProperties` checks `required`."""

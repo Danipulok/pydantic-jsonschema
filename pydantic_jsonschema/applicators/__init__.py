@@ -13,13 +13,14 @@ validated by hand, each against a `TypeAdapter`-wrapped subschema:
   `IfThenElse` (`if`/`then`/`else`), `DependentSchemas` (`dependentSchemas`);
 - child applicators (apply to items / property values / names): `Contains` (`contains`),
   `PrefixItems` (`prefixItems`), `PatternProperties` (`patternProperties`),
-  `PropertyNames` (`propertyNames`);
+  `PropertyNames` (`propertyNames`), and `AdditionalProperties` (`additionalProperties`) where
+  `patternProperties` sits beside it or `properties` beside a schema-valued one;
 - `IfType`: the keywords of one type on a schema whose `type` does not pin it, applied to
   instances of that type only; `IfObject` is the one for object keywords.
 
-The remaining applicators (`allOf` over object models / `anyOf` / `properties` / `items` /
-`additionalProperties`) are *not* here: the converter expresses them natively as Pydantic
-unions, inheritance, and fields.
+The remaining applicators (`allOf` over object models / `anyOf` / `properties` / `items`, and
+`additionalProperties` on its own) are *not* here: the converter expresses them natively as
+Pydantic unions, inheritance, fields, and a model's `extra` setting or a `dict` value type.
 
 Why not "validators" or "markers": "validator" is too broad (it collides with the package's
 format validators and field constraints) and says nothing about *applying a subschema*;
@@ -34,6 +35,7 @@ The converter collects them and calls `bind_namespace` once conversion finishes.
 [spec]: https://json-schema.org/draft/2020-12/json-schema-core#section-10
 """
 
+from ._additional_properties import AdditionalProperties
 from ._all_of import AllOf
 from ._base import AnnotationApplicator, Applicator, ObjectApplicator
 from ._contains import Contains
@@ -48,6 +50,7 @@ from ._prefix_items import PrefixItems
 from ._property_names import PropertyNames
 
 __all__ = [
+    "AdditionalProperties",
     "AllOf",
     "AnnotationApplicator",
     "Applicator",

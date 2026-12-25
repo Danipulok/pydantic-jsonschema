@@ -11,7 +11,7 @@ from pydantic_jsonschema import (
     to_model,
 )
 from pydantic_jsonschema._compat import MISSING
-from pydantic_jsonschema.exceptions import SchemaConversionError, SchemaReferenceError
+from pydantic_jsonschema.exceptions import SchemaReferenceError
 from pydantic_jsonschema.schema import Reference, Schema
 from tests.conftest import SchemaRaw
 
@@ -620,28 +620,77 @@ class TestReferences:
             }
         )
 
-    def test_defs_in_nested_schema_raises_error(self) -> None:
-        """Test that `$defs` in nested schemas raises `SchemaConversionError`."""
-        schema_raw: SchemaRaw = {
-            "type": "object",
-            "properties": {
-                "nested": {
+    @pytest.mark.parametrize(
+        ("nested", "value"),
+        [
+            pytest.param(
+                {
                     "type": "object",
-                    "$defs": {
-                        "SomeType": {"type": "string"},
-                    },
-                    "properties": {
-                        "field": {"type": "string"},
-                    },
+                    "$defs": {"SomeType": {"type": "string"}},
+                    "properties": {"field": {"type": "string"}},
                     "required": ["field"],
                 },
-            },
-            "required": ["nested"],
-        }
+                {"field": "x"},
+                id="typed-object",
+            ),
+            pytest.param({"type": "string", "$defs": {"SomeType": {}}}, "x", id="string"),
+            pytest.param({"$defs": {"SomeType": {"type": "string"}}}, 1, id="untyped"),
+            pytest.param(
+                {"$defs": {"SomeType": {"type": "string"}}, "required": ["a"]},
+                {"a": 1},
+                id="untyped-object-keyword",
+            ),
+            pytest.param(
+                {"type": "array", "items": {"$defs": {"SomeType": {}}}},
+                [1],
+                id="array-items",
+            ),
+            pytest.param(
+                {"anyOf": [{"$defs": {"SomeType": {}}}, {"type": "null"}]},
+                1,
+                id="any-of-branch",
+            ),
+            pytest.param(
+                {"allOf": [{"type": "object", "$defs": {"SomeType": {}}}]},
+                {"a": 1},
+                id="all-of-branch",
+            ),
+            pytest.param({"$ref": "#/$defs/Inner"}, {"a": 1}, id="defs-entry"),
+        ],
+    )
+    def test_defs_in_nested_schema_are_ignored(
+        self,
+        *,
+        nested: SchemaRaw,
+        value: JsonValue,
+    ) -> None:
+        """Test `$defs` below the root assert nothing, so the schema converts as without them."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"nested": nested},
+                "required": ["nested"],
+                "$defs": {"Inner": {"type": "object", "$defs": {"SomeType": {}}}},
+            }
+        )
 
-        schema = Schema.model_validate(schema_raw)
+        model = to_model(schema)
 
-        with pytest.raises(SchemaConversionError, match=r"\$defs is only allowed in root schema"):
+        assert model.model_validate({"nested": value}).model_dump(mode="json") == {"nested": value}
+
+    def test_ref_into_nested_defs_raises_error(self) -> None:
+        """Test a `$ref` to a definition under a nested `$defs` cannot be resolved."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {
+                    "p": {"type": "string", "$defs": {"X": {"type": "integer"}}},
+                    "q": {"$ref": "#/properties/p/$defs/X"},
+                },
+            }
+        )
+
+        with pytest.raises(SchemaReferenceError, match="Cannot resolve reference"):
             to_model(schema)
 
     def test_schema_with_prebuilt_refs_no_defs(self) -> None:
@@ -798,6 +847,116 @@ class TestRecursiveReferences:
 
         instance = model(a={"id": 1, "b": {"label": "x", "a": None}})
         assert instance.model_dump() == snapshot({"a": {"id": 1, "b": {"label": "x", "a": None}}})
+
+    @pytest.mark.parametrize(
+        "a_bases",
+        [
+            pytest.param([{"$ref": "#/$defs/B"}], id="direct"),
+            pytest.param([{"$ref": "#/$defs/C"}], id="through-another-def"),
+            pytest.param([{"allOf": [{"$ref": "#/$defs/B"}]}], id="through-an-inline-branch"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "a_field",
+        [
+            pytest.param({"$ref": "#/$defs/A"}, id="ref"),
+            pytest.param({"$ref": "#/$defs/A", "minProperties": 1}, id="ref-with-sibling"),
+            pytest.param({"allOf": [{"$ref": "#/$defs/A"}]}, id="all-of-ref"),
+        ],
+    )
+    def test_base_reached_through_a_field_is_built_once(
+        self,
+        *,
+        a_bases: list[SchemaRaw],
+        a_field: SchemaRaw,
+    ) -> None:
+        """A def inheriting from the def whose field points at it inherits the one built base."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"b": {"$ref": "#/$defs/B"}},
+                "required": ["b"],
+                "$defs": {
+                    "B": {
+                        "type": "object",
+                        "properties": {"a": a_field},
+                        "required": ["a"],
+                    },
+                    "C": {"allOf": [{"$ref": "#/$defs/B"}]},
+                    "A": {"allOf": a_bases, "properties": {"n": {"type": "integer"}}},
+                },
+            }
+        )
+
+        b_model = to_model(schema).model_fields["b"].annotation
+        assert isinstance(b_model, type)
+        a_model = b_model.model_fields["a"].annotation
+        assert isinstance(a_model, type)
+
+        assert b_model in a_model.__mro__
+
+    @pytest.mark.parametrize(
+        "prebuilt",
+        [
+            pytest.param(False, id="generated"),
+            pytest.param(True, id="prebuilt"),
+        ],
+    )
+    def test_deferred_field_keeps_its_def_beside_a_like_named_one(
+        self,
+        *,
+        prebuilt: bool,
+    ) -> None:
+        """A deferred field resolves to its own def, not to `ab`, whose name sanitizes alike."""
+
+        class Text(BaseModel):
+            value: str
+
+        defs: dict[str, SchemaRaw] = {
+            "Base": {"type": "object", "properties": {"child": {"$ref": "#/$defs/a-b"}}},
+            "a-b": {
+                "allOf": [{"$ref": "#/$defs/Base"}],
+                "properties": {"value": {"type": "integer"}},
+            },
+        }
+
+        if not prebuilt:
+            defs["ab"] = {"type": "object", "properties": {"value": {"type": "string"}}}
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"b": {"$ref": "#/$defs/Base"}},
+                "required": ["b"],
+                "$defs": defs,
+            }
+        )
+
+        model = to_model(
+            schema,
+            refs={"#/$defs/ab": Text} if prebuilt else None,
+        )
+
+        assert model(b={"child": {"value": 1}}).model_dump(exclude_none=True) == snapshot(
+            {"b": {"child": {"value": 1}}}
+        )
+
+    def test_field_to_defs_inheriting_each_other_raises_error(self) -> None:
+        """A field pointing at a def whose `allOf` bases loop back to it raises, not hangs."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"b": {"$ref": "#/$defs/B"}},
+                "$defs": {
+                    "B": {"type": "object", "properties": {"a": {"$ref": "#/$defs/A"}}},
+                    "A": {"allOf": [{"$ref": "#/$defs/C"}]},
+                    "C": {"allOf": [{"$ref": "#/$defs/A"}]},
+                },
+            }
+        )
+
+        with pytest.raises(SchemaReferenceError, match="inside its own definition"):
+            to_model(schema)
 
     def test_direct_self_referential_ref(self) -> None:
         """A direct (non-composition) optional `$ref` to the def being built defers correctly."""

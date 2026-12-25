@@ -19,7 +19,6 @@ from typing import (
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
     GetJsonSchemaHandler,
@@ -35,6 +34,7 @@ from pydantic_core import CoreSchema
 from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema._utils import sanitize_identifier, unwrap_type_alias
 from pydantic_jsonschema.applicators import (
+    AdditionalProperties,
     AllOf,
     Applicator,
     Contains,
@@ -55,15 +55,21 @@ from pydantic_jsonschema.schema import DataType, Reference, Schema
 
 from ._discriminator import discriminator_property
 from ._field_kwargs import FieldKind, build_field_kwargs, get_field_default
-from ._metadata import annotate, array_metadata, object_dict_metadata
+from ._metadata import (
+    KeywordBefore,
+    annotate,
+    array_metadata,
+    object_dict_metadata,
+    strip_converter_metadata,
+)
 from ._object_keywords import (
     DictKeywords,
     ObjectKeywords,
+    PatternKeys,
     build_dependent_required,
     build_property_count_bounds,
     build_undeclared_required,
     merge_keyword,
-    strip_keyword_checks,
 )
 from ._refs import (
     ANNOTATION_KEYWORDS,
@@ -106,8 +112,8 @@ _VALIDATOR_NUMBERS: Final[Iterator[int]] = count()
 _FORMAT_KEPT_METADATA: Final[tuple[type[Applicator], ...]] = (IfType, Not, IfThenElse)
 # The `Schema` field holding the `required` keyword.
 _REQUIRED_FIELD: Final = "required"
-# Object keywords (`Schema` field names). An untyped schema carrying any of them still applies
-#  them to object instances.
+# Object keywords (`Schema` field names). Beside no `type`, a `type` list, `anyOf`, `oneOf`,
+#  `enum` or `const`, they still apply to object instances.
 _OBJECT_KEYWORDS: Final[tuple[str, ...]] = (
     "properties",
     "additional_properties",
@@ -196,6 +202,12 @@ class SchemaConverter:
         self._default_model_name: str = default_model_name
         self._refs: dict[Ref, type[BaseModel]] = refs or {}
         self._formats: dict[FormatName, FormatType] = formats or {}
+        # A check a `formats` entry carries is the format's own, even one of a converter class.
+        self._format_metadata: dict[int, Any] = {
+            id(item): item
+            for format_type in self._formats.values()
+            for item in get_args(unwrap_type_alias(format_type))[1:]
+        }
         self._rules: Sequence[Rule] = rules or ()
         # Keys a rule's validator alike on every model this converter builds, across calls, so a
         #  model deriving from another that the rule also matched overrides it and runs it once.
@@ -206,6 +218,10 @@ class SchemaConverter:
         """Drop what the last conversion filled: a `$ref` means another def in each document."""
         self._defs_cache: dict[Ref, Schema] = {}
         self._def_names: dict[Ref, str] = {}  # Ref -> `$defs` name declaring its schema
+        # Ref -> its `ForwardRef` name, see `_forward_name`
+        self._forward_names: dict[Ref, str] = {}
+        # `id` -> metadata a `formats` entry or a rule action brought, held so no `id` is reused.
+        self._kept_metadata: dict[int, Any] = dict(self._format_metadata)
         self._models_cache: dict[_SchemaHashType, type[BaseModel]] = {}
         self._resolution_path: list[str] = []  # Track path for error reporting
         self._pointer_tokens: list[str] = []  # Raw JSON Pointer tokens for the same nodes
@@ -378,26 +394,6 @@ class SchemaConverter:
         namespace = self._get_forward_refs_namespace()
         for applicator in self._applicators:
             applicator.bind_namespace(namespace)
-
-    def _convert_nested_schema(
-        self,
-        schema: Schema,
-        /,
-        *,
-        model_name: str | None = None,
-    ) -> type[BaseModel]:
-        """Convert JSON Schema to Pydantic model (for nested/def schemas).
-
-        :param schema: Schema to convert.
-        :param model_name: Name for the generated model.
-        :returns: Pydantic model class.
-        :raises SchemaConversionError: If schema contains `$defs` (only allowed in root).
-        """
-        if schema.defs is not MISSING:
-            msg = f"{DEFS_KEY} is only allowed in root schema, not in nested schemas"
-            raise SchemaConversionError(msg)
-
-        return self._build_model(schema, model_name=model_name)
 
     def _build_model(
         self,
@@ -768,13 +764,14 @@ class SchemaConverter:
         """Collect the object-level applicators declared on an object schema.
 
         :param schema: Object schema to read keywords from.
-        :returns: The `dependentSchemas` / `patternProperties` / `propertyNames` applicators
-            present on the schema (empty when none apply).
+        :returns: The `dependentSchemas` / `patternProperties` / `propertyNames` /
+            `additionalProperties` applicators present on the schema (empty when none apply).
         """
         builders = (
             self._build_dependent_schemas(schema),
             self._build_pattern_properties(schema),
             self._build_property_names(schema),
+            self._build_additional_properties(schema),
         )
 
         return [applicator for applicator in builders if applicator is not None]
@@ -898,6 +895,48 @@ class SchemaConverter:
 
         return self._register(PatternProperties(branches=branches))
 
+    def _build_additional_properties(
+        self,
+        schema: Schema,
+        /,
+    ) -> AdditionalProperties | None:
+        """Build the `additionalProperties` applicator where the host cannot express it.
+
+        A model's `extra` setting sees every key, so it cannot leave out a key a pattern matches,
+        and a model never checks its extra values; the host then allows extra keys and this checks
+        the rest. A `dict[str, T]` host checks them itself, with `PatternKeys` beside patterns.
+
+        :param schema: Object schema.
+        :returns: An `AdditionalProperties` applicator, or `None` when the host expresses the
+            keyword itself (a `dict[str, T]` host, or `false` with no `patternProperties`).
+        """
+        additional = schema.additional_properties
+        if isinstance(additional, bool) or additional is MISSING:
+            if additional is not False or schema.pattern_properties is MISSING:
+                return None
+
+            return self._register(
+                AdditionalProperties(
+                    declared=_declared_names(schema),
+                    patterns=_pattern_names(schema),
+                    forbidden=True,
+                ),
+            )
+
+        if schema.properties is MISSING:
+            return None
+
+        with self._track_path("additionalProperties"):
+            branch = self._constrained_annotation(additional)
+
+        return self._register(
+            AdditionalProperties(
+                declared=_declared_names(schema),
+                patterns=_pattern_names(schema),
+                branch=branch,
+            ),
+        )
+
     def _build_property_names(
         self,
         schema: Schema,
@@ -985,7 +1024,7 @@ class SchemaConverter:
             f"{DEFS_KEY}.{resolved.name}",
             pointer=(DEFS_KEY, resolved.name),
         ):
-            self._convert_nested_schema(resolved.schema)
+            self._build_model(resolved.schema)
 
     def _rebuild_def_models(
         self,
@@ -1003,14 +1042,37 @@ class SchemaConverter:
     def _get_forward_refs_namespace(self) -> dict[str, type[BaseModel]]:
         """Get namespace for forward reference resolution."""
         namespace: dict[str, type[BaseModel]] = {
-            sanitize_identifier(ref): self._get_model(ref) for ref in self._defs_cache
+            self._forward_name(ref): self._get_model(ref) for ref in self._defs_cache
         }
 
         # Pre-built ref models take precedence over generated ones.
         for ref, model in self._refs.items():
-            namespace[sanitize_identifier(ref)] = model
+            namespace[self._forward_name(ref)] = model
 
         return namespace
+
+    def _forward_name(self, ref: Ref, /) -> str:
+        """Name the `ForwardRef` of a reference, unique within the document.
+
+        `#/$defs/a-b` and `#/$defs/ab` sanitize alike, so the later one takes a numbered suffix
+        and the namespace keeps both.
+
+        :param ref: The reference.
+        :returns: A Python identifier no other reference of the document has.
+        """
+        if ref not in self._forward_names:
+            base: str = sanitize_identifier(ref)
+            taken: set[str] = set(self._forward_names.values())
+
+            name: str = base
+            suffix: int = 2
+            while name in taken:
+                name = f"{base}_{suffix}"
+                suffix += 1
+
+            self._forward_names[ref] = name
+
+        return self._forward_names[ref]
 
     def _get_model(
         self,
@@ -1039,7 +1101,7 @@ class SchemaConverter:
         #  one model per definition and every `$ref` resolves to that same class.
         schema = self._defs_cache[ref]
         with self._building_def(ref), self._pinned_pointer((DEFS_KEY, self._def_names[ref])):
-            return self._convert_nested_schema(schema)
+            return self._build_model(schema)
 
     def _get_base_classes(
         self,
@@ -1082,7 +1144,7 @@ class SchemaConverter:
         if isinstance(sub_schema, Reference):
             return self._inherited_model(sub_schema.ref)
 
-        return self._convert_nested_schema(
+        return self._build_model(
             sub_schema,
             model_name=None if sub_schema.title is not MISSING else model_name,
         )
@@ -1236,6 +1298,20 @@ class SchemaConverter:
 
         return self._defs_cache.get(branches[0].ref)
 
+    def _format_type(self, schema: Schema, /) -> AnnotationType | None:
+        """Look up the `formats` entry for the schema's `format`.
+
+        :param schema: Schema to check for `format`.
+        :returns: The entry, unwrapped when it is a PEP 695 alias, or `None` without one.
+        """
+        if schema.format is MISSING or schema.format not in self._formats:
+            return None
+
+        # Built-in format types (`Email`, `UUID`, ...) are PEP 695 `type` aliases, i.e.
+        #  `TypeAliasType`. Unwrap to the actual `Annotated` / class they alias so the field
+        #  annotation stays clean (`str`, `uuid.UUID`) instead of the alias wrapper.
+        return unwrap_type_alias(self._formats[schema.format])
+
     def _apply_format(
         self,
         annotation: AnnotationType,
@@ -1261,15 +1337,9 @@ class SchemaConverter:
         :raises SchemaConversionError: If the matching `formats` entry is not a type or
             `Annotated` type.
         """
-        if schema.format is MISSING or schema.format not in self._formats:
+        format_type = self._format_type(schema)
+        if format_type is None:
             return annotation
-
-        format_type = self._formats[schema.format]
-
-        # Built-in format types (`Email`, `UUID`, ...) are PEP 695 `type` aliases, i.e.
-        #  `TypeAliasType`. Unwrap to the actual `Annotated` / class they alias so the field
-        #  annotation stays clean (`str`, `uuid.UUID`) instead of the alias wrapper.
-        format_type = unwrap_type_alias(format_type)
 
         # mypy misreads `get_origin` of an `Any` alias; see `PythonType` in `converters/_utils.py`.
         if get_origin(format_type) is not Annotated and not isinstance(format_type, type):  # type: ignore[comparison-overlap]
@@ -1326,16 +1396,26 @@ class SchemaConverter:
         if not self._rules:
             return annotation
 
+        # A matcher sees the type the node holds: the `formats` entry when one replaced the
+        #  annotation, else the host under the converter's own keyword checks, so a `not` or a
+        #  `uniqueItems` beside the type does not hide the node from `ByType`.
+        format_type = self._format_type(schema)
         context = MatchContext(
             schema=schema,
-            annotation=strip_keyword_checks(annotation),
+            annotation=(
+                strip_converter_metadata(annotation, kept=self._kept_metadata)
+                if format_type is None
+                else format_type
+            ),
             path=self._current_pointer(),
         )
 
         result: AnnotationType = annotation
         for rule in self._rules:
             if isinstance(rule.action, AnnotationAction) and rule.matcher.matches(context):
-                result = Annotated[result, rule.action.metadata()]
+                metadata = rule.action.metadata()
+                self._kept_metadata[id(metadata)] = metadata
+                result = Annotated[result, metadata]
         return result
 
     def _child_annotation(
@@ -1407,7 +1487,9 @@ class SchemaConverter:
         #  https://github.com/pydantic/pydantic/blob/ea492e04654ab7f7a1f9287ea912419452ead4dd/pydantic/_internal/_config.py#L293
         config: ConfigDict = {"serialize_by_alias": True, "protected_namespaces": ()}
 
-        if schema.additional_properties is False:
+        # Beside `patternProperties`, `false` still lets matched keys through, which `extra` cannot
+        #  say, so `AdditionalProperties` rejects the rest.
+        if schema.additional_properties is False and schema.pattern_properties is MISSING:
             config["extra"] = "forbid"
         else:
             config["extra"] = "allow"
@@ -1506,6 +1588,7 @@ class SchemaConverter:
         if schema.enum is not MISSING or schema.const is not MISSING:
             annotation: type | ForwardRef = self._literal_annotation(schema)
             composition_annotation: type | None = None
+            object_host: bool = False
         else:
             # `anyOf` / `oneOf` / `allOf` -> union or nested model; else `type` (or `Any`).
             composition_annotation = self._composition_annotation(schema)
@@ -1514,6 +1597,8 @@ class SchemaConverter:
                 if composition_annotation is not None
                 else self._type_annotation(schema)
             )
+
+            object_host = composition_annotation is None and schema.type == DataType.OBJECT
 
         # `not` and `if` / `then` / `else` are checked against the raw value before the host type,
         #  attached as `Annotated` wrap-validator metadata. An object model built for this schema
@@ -1531,7 +1616,48 @@ class SchemaConverter:
             type_gate = self._build_type_gate(branch_schema, data_type=data_type)
             annotation = cast("type", Annotated[annotation, type_gate])
 
+        # Only the object conversion carries the object keywords; any other host (no `type`, a
+        #  `type` list, a composition, `enum`) checks object instances through `IfObject`.
+        if not object_host and _declares_object_keyword(schema):
+            annotation = cast("type", Annotated[annotation, self._build_object_gate(schema)])
+
         return annotation
+
+    def _build_object_gate(
+        self,
+        schema: Schema,
+        /,
+    ) -> IfObject:
+        """Build the gate checking the object keywords on object instances only.
+
+        :param schema: Schema setting at least one object keyword.
+        :returns: An `IfObject` validator over the object keywords, registered for namespace
+            binding.
+        """
+        keywords: dict[str, Any] = {
+            name: getattr(schema, name)
+            for name in _OBJECT_KEYWORDS
+            if getattr(schema, name) is not MISSING
+        }
+
+        # The gate is the node's object half, so a rule matching the node's title or custom keys
+        #  still finds the model it builds.
+        annotations: dict[str, Any] = {
+            name: getattr(schema, name)
+            for name in ANNOTATION_KEYWORDS
+            if getattr(schema, name) is not MISSING
+        }
+
+        object_schema = Schema().model_copy(
+            update={
+                **(schema.model_extra or {}),
+                **annotations,
+                **keywords,
+                "type": DataType.OBJECT,
+            },
+        )
+
+        return self._register(IfObject(branch=self._object_annotation(object_schema)))
 
     def _build_type_gate(
         self,
@@ -1593,7 +1719,7 @@ class SchemaConverter:
             adapter.validate_python(value)
             return value
 
-        return cast("type", Annotated[annotation, BeforeValidator(_check)])
+        return cast("type", Annotated[annotation, KeywordBefore(_check)])
 
     @staticmethod
     def _host_type_guard(
@@ -1709,10 +1835,30 @@ class SchemaConverter:
         # A ref to a def whose model is still being built (a recursive or mutual `$ref`)
         #  must defer: returning its half-built model would recurse forever. The `ForwardRef`
         #  is bound once every def model exists (`_rebuild_def_models` / `_bind_forward_refs`).
-        if self._is_building(reference.ref):
-            return ForwardRef(sanitize_identifier(reference.ref))
+        if self._must_defer(reference.ref):
+            return ForwardRef(self._forward_name(reference.ref))
 
         return self._get_model(reference.ref)
+
+    def _must_defer(self, ref: Ref, /) -> bool:
+        """Tell whether a def, or one it inherits from through `allOf`, is still being built.
+
+        Building a def that inherits from a half-built one would build that base a second time,
+        so the def and every other `$ref` to that base would hold two different classes. Deferred
+        to a `ForwardRef`, it is built later by the defs loop, once its base exists.
+
+        :param ref: The def a field `$ref` points at.
+        :returns: Whether the def, or one of its `allOf` bases at any depth, is mid-build.
+        """
+        bases: set[Ref] = {ref}
+        pending: list[Ref] = [ref]
+        while pending:
+            schema = self._defs_cache.get(pending.pop())
+            found = set() if schema is None else _all_of_refs(schema) - bases
+            bases |= found
+            pending.extend(found)
+
+        return any(self._is_building(base) for base in bases)
 
     @staticmethod
     def _literal_annotation(
@@ -1776,8 +1922,8 @@ class SchemaConverter:
         :returns: The nested model, or the `ForwardRef` checked by the rest of the schema.
         """
         producer, *rest = unwrap(schema.all_of, default=[])
-        if not isinstance(producer, Reference) or not self._is_building(producer.ref):
-            return self._convert_nested_schema(schema)
+        if not isinstance(producer, Reference) or not self._must_defer(producer.ref):
+            return self._build_model(schema)
 
         remainder = schema.model_copy(update={"all_of": rest or MISSING})
         # A bound beside the `$ref` is a field constraint, not part of the annotation, so
@@ -1793,8 +1939,8 @@ class SchemaConverter:
             adapter.validate_python(value)
             return value
 
-        annotation = ForwardRef(sanitize_identifier(producer.ref))
-        return cast("type", Annotated[annotation, BeforeValidator(_check)])
+        annotation = ForwardRef(self._forward_name(producer.ref))
+        return cast("type", Annotated[annotation, KeywordBefore(_check)])
 
     def _one_of_annotation(
         self,
@@ -1853,28 +1999,6 @@ class SchemaConverter:
 
         if schema.type is not MISSING:
             return self._host_type_guard(schema.type)
-
-        if _declares_object_keyword(schema):
-            # `not` and `if` / `then` / `else` stay on the raw value, beside `IfObject`, which also
-            #  checks a value that is not an object; the branch would check an object twice.
-            update: dict[str, Any] = {
-                "type": DataType.OBJECT,
-                "defs": MISSING,
-                "not_": MISSING,
-                "if_": MISSING,
-                "then": MISSING,
-                "else_": MISSING,
-            }
-
-            # The `dict` host would type pattern-matched values by `additionalProperties` too, and
-            #  `false` would build it with `extra="forbid"`: either rejects valid input, so only
-            #  `patternProperties` checks them.
-            if schema.pattern_properties is not MISSING:
-                update["additional_properties"] = MISSING
-
-            object_schema = schema.model_copy(update=update)
-            if_object = self._register(IfObject(branch=self._object_annotation(object_schema)))
-            return cast("type", Annotated[Any, if_object])
 
         # `Any` is a valid annotation but is not a `type`, so `pyright` rejects it under the
         #  `-> type` return; the same `Any`-as-annotation pattern recurs below for `item_type`.
@@ -1986,10 +2110,7 @@ class SchemaConverter:
         :returns: Generated model or `dict[str, ...]` annotation.
         """
         if schema.properties is not MISSING:
-            return self._convert_nested_schema(schema)
-
-        if schema.additional_properties is False:
-            return self._convert_nested_schema(schema)
+            return self._build_model(schema)
 
         if isinstance(schema.additional_properties, (Schema, Reference)):
             with self._track_path("additionalProperties"):
@@ -1997,6 +2118,11 @@ class SchemaConverter:
 
             dict_annotation = dict[str, value_annotation]  # type: ignore[valid-type]
             return self._object_dict_annotation(dict_annotation, schema=schema)
+
+        # Beside `patternProperties`, `AdditionalProperties` refuses the keys no pattern matches, so
+        #  `false` stays a `dict[str, Any]` host rather than a model forbidding every extra key.
+        if schema.additional_properties is False and schema.pattern_properties is MISSING:
+            return self._build_model(schema)
 
         return self._object_dict_annotation(dict[str, Any], schema=schema)
 
@@ -2015,6 +2141,10 @@ class SchemaConverter:
             object keyword is set.
         """
         metadata: list[Any] = object_dict_metadata(schema)
+        if isinstance(schema.additional_properties, (Schema, Reference)) and (
+            patterns := _pattern_names(schema)
+        ):
+            metadata.insert(0, PatternKeys(patterns=patterns))
 
         checks = [
             check
@@ -2038,6 +2168,24 @@ class SchemaConverter:
             metadata.append(dict_keywords)
 
         return annotate(annotation, metadata=metadata)
+
+
+def _declared_names(schema: Schema, /) -> list[str]:
+    """Return the property names an object schema declares.
+
+    :param schema: Object schema.
+    :returns: The `properties` keys (empty when `properties` is absent).
+    """
+    return [] if schema.properties is MISSING else list(schema.properties)
+
+
+def _pattern_names(schema: Schema, /) -> list[str]:
+    """Return the patterns an object schema declares.
+
+    :param schema: Object schema.
+    :returns: The `patternProperties` keys (empty when `patternProperties` is absent).
+    """
+    return [] if schema.pattern_properties is MISSING else list(schema.pattern_properties)
 
 
 def _build_object_keywords(schema: Schema, /) -> ObjectKeywords | None:
@@ -2071,6 +2219,19 @@ def _build_object_keywords(schema: Schema, /) -> ObjectKeywords | None:
         checks=checks,
         keywords=keywords,
     )
+
+
+def _all_of_refs(schema: Schema, /) -> set[Ref]:
+    """Collect the `$ref`s of a schema's `allOf` branches, inline branches included.
+
+    :param schema: The schema whose bases to collect.
+    :returns: Every def it inherits from directly.
+    """
+    refs: set[Ref] = set()
+    for branch in unwrap(schema.all_of, default=[]):
+        refs |= {branch.ref} if isinstance(branch, Reference) else _all_of_refs(branch)
+
+    return refs
 
 
 def _declares_object_keyword(schema: Schema, /) -> bool:
