@@ -11,7 +11,7 @@ from pydantic_jsonschema import (
     to_model,
 )
 from pydantic_jsonschema._compat import MISSING
-from pydantic_jsonschema.exceptions import SchemaConversionError, SchemaReferenceError
+from pydantic_jsonschema.exceptions import SchemaReferenceError
 from pydantic_jsonschema.schema import Reference, Schema
 from tests.conftest import SchemaRaw
 
@@ -620,28 +620,77 @@ class TestReferences:
             }
         )
 
-    def test_defs_in_nested_schema_raises_error(self) -> None:
-        """Test that `$defs` in nested schemas raises `SchemaConversionError`."""
-        schema_raw: SchemaRaw = {
-            "type": "object",
-            "properties": {
-                "nested": {
+    @pytest.mark.parametrize(
+        ("nested", "value"),
+        [
+            pytest.param(
+                {
                     "type": "object",
-                    "$defs": {
-                        "SomeType": {"type": "string"},
-                    },
-                    "properties": {
-                        "field": {"type": "string"},
-                    },
+                    "$defs": {"SomeType": {"type": "string"}},
+                    "properties": {"field": {"type": "string"}},
                     "required": ["field"],
                 },
-            },
-            "required": ["nested"],
-        }
+                {"field": "x"},
+                id="typed-object",
+            ),
+            pytest.param({"type": "string", "$defs": {"SomeType": {}}}, "x", id="string"),
+            pytest.param({"$defs": {"SomeType": {"type": "string"}}}, 1, id="untyped"),
+            pytest.param(
+                {"$defs": {"SomeType": {"type": "string"}}, "required": ["a"]},
+                {"a": 1},
+                id="untyped-object-keyword",
+            ),
+            pytest.param(
+                {"type": "array", "items": {"$defs": {"SomeType": {}}}},
+                [1],
+                id="array-items",
+            ),
+            pytest.param(
+                {"anyOf": [{"$defs": {"SomeType": {}}}, {"type": "null"}]},
+                1,
+                id="any-of-branch",
+            ),
+            pytest.param(
+                {"allOf": [{"type": "object", "$defs": {"SomeType": {}}}]},
+                {"a": 1},
+                id="all-of-branch",
+            ),
+            pytest.param({"$ref": "#/$defs/Inner"}, {"a": 1}, id="defs-entry"),
+        ],
+    )
+    def test_defs_in_nested_schema_are_ignored(
+        self,
+        *,
+        nested: SchemaRaw,
+        value: JsonValue,
+    ) -> None:
+        """Test `$defs` below the root assert nothing, so the schema converts as without them."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"nested": nested},
+                "required": ["nested"],
+                "$defs": {"Inner": {"type": "object", "$defs": {"SomeType": {}}}},
+            }
+        )
 
-        schema = Schema.model_validate(schema_raw)
+        model = to_model(schema)
 
-        with pytest.raises(SchemaConversionError, match=r"\$defs is only allowed in root schema"):
+        assert model.model_validate({"nested": value}).model_dump(mode="json") == {"nested": value}
+
+    def test_ref_into_nested_defs_raises_error(self) -> None:
+        """Test a `$ref` to a definition under a nested `$defs` cannot be resolved."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {
+                    "p": {"type": "string", "$defs": {"X": {"type": "integer"}}},
+                    "q": {"$ref": "#/properties/p/$defs/X"},
+                },
+            }
+        )
+
+        with pytest.raises(SchemaReferenceError, match="Cannot resolve reference"):
             to_model(schema)
 
     def test_schema_with_prebuilt_refs_no_defs(self) -> None:

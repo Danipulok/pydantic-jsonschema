@@ -379,26 +379,6 @@ class SchemaConverter:
         for applicator in self._applicators:
             applicator.bind_namespace(namespace)
 
-    def _convert_nested_schema(
-        self,
-        schema: Schema,
-        /,
-        *,
-        model_name: str | None = None,
-    ) -> type[BaseModel]:
-        """Convert JSON Schema to Pydantic model (for nested/def schemas).
-
-        :param schema: Schema to convert.
-        :param model_name: Name for the generated model.
-        :returns: Pydantic model class.
-        :raises SchemaConversionError: If schema contains `$defs` (only allowed in root).
-        """
-        if schema.defs is not MISSING:
-            msg = f"{DEFS_KEY} is only allowed in root schema, not in nested schemas"
-            raise SchemaConversionError(msg)
-
-        return self._build_model(schema, model_name=model_name)
-
     def _build_model(
         self,
         schema: Schema,
@@ -985,7 +965,7 @@ class SchemaConverter:
             f"{DEFS_KEY}.{resolved.name}",
             pointer=(DEFS_KEY, resolved.name),
         ):
-            self._convert_nested_schema(resolved.schema)
+            self._build_model(resolved.schema)
 
     def _rebuild_def_models(
         self,
@@ -1039,7 +1019,7 @@ class SchemaConverter:
         #  one model per definition and every `$ref` resolves to that same class.
         schema = self._defs_cache[ref]
         with self._building_def(ref), self._pinned_pointer((DEFS_KEY, self._def_names[ref])):
-            return self._convert_nested_schema(schema)
+            return self._build_model(schema)
 
     def _get_base_classes(
         self,
@@ -1082,7 +1062,7 @@ class SchemaConverter:
         if isinstance(sub_schema, Reference):
             return self._inherited_model(sub_schema.ref)
 
-        return self._convert_nested_schema(
+        return self._build_model(
             sub_schema,
             model_name=None if sub_schema.title is not MISSING else model_name,
         )
@@ -1777,7 +1757,7 @@ class SchemaConverter:
         """
         producer, *rest = unwrap(schema.all_of, default=[])
         if not isinstance(producer, Reference) or not self._is_building(producer.ref):
-            return self._convert_nested_schema(schema)
+            return self._build_model(schema)
 
         remainder = schema.model_copy(update={"all_of": rest or MISSING})
         # A bound beside the `$ref` is a field constraint, not part of the annotation, so
@@ -1986,10 +1966,10 @@ class SchemaConverter:
         :returns: Generated model or `dict[str, ...]` annotation.
         """
         if schema.properties is not MISSING:
-            return self._convert_nested_schema(schema)
+            return self._build_model(schema)
 
         if schema.additional_properties is False:
-            return self._convert_nested_schema(schema)
+            return self._build_model(schema)
 
         if isinstance(schema.additional_properties, (Schema, Reference)):
             with self._track_path("additionalProperties"):

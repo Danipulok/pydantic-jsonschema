@@ -137,7 +137,8 @@ but do not affect the generated model.
 
 ## Known Limitations
 
-- `$defs` is only allowed in the root schema; nested `$defs` raises `SchemaConversionError`.
+- Only the root `$defs` is resolved. A `$defs` below the root is ignored, and a `$ref` into one
+  raises `SchemaReferenceError`.
 - Only local references (`#/$defs/...`) and pre-built `refs` models are resolved; external
   `$ref` URLs are not fetched.
 - `pattern` is compiled by Pydantic's default Rust regex engine, which does not support
