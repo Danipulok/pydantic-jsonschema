@@ -1,17 +1,22 @@
 """`Annotated` metadata helpers for array / object value annotations."""
 
-from collections.abc import Container, Iterator
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, cast, get_args, get_origin, override
 
-import annotated_types
-from pydantic import MISSING, AfterValidator, BeforeValidator
+from pydantic import (
+    MISSING,
+    AfterValidator,
+    BeforeValidator,
+    GetCoreSchemaHandler,
+)
+from pydantic_core import CoreSchema, PydanticKnownError, core_schema
 
 from pydantic_jsonschema.applicators import Applicator
 from pydantic_jsonschema.schema import Schema
 
-from ._object_keywords import DictKeywords
-from ._utils import unwrap
+from ._object_keywords import DictKeywords, PatternKeys
+from ._utils import PythonType, unwrap
 
 __all__ = [
     "KeywordAfter",
@@ -24,6 +29,9 @@ __all__ = [
 ]
 
 type AnnotationType = Any
+
+_TOO_SHORT: Final = "too_short"
+_TOO_LONG: Final = "too_long"
 
 
 # Equal only to itself. `typing` caches `Annotated` by value, so an equal check would hand one
@@ -58,18 +66,79 @@ class KeywordAfter(_ByIdentity, AfterValidator):
 
 # Equal only to itself; see `_ByIdentity`.
 @dataclass(frozen=True, slots=True, eq=False)
-class KeywordLength(annotated_types.GroupedMetadata):
-    """The `minProperties` / `maxProperties` bounds the converter adds, told apart from a rule's."""
+class KeywordLength:
+    """The `minProperties` / `maxProperties` bounds the converter adds, told apart from a rule's.
+
+    Checked here rather than through `annotated_types.MinLen`, since over a function schema, such
+    as the `PatternKeys` wrapper, Pydantic words that bound for any value and dumps it as
+    `minLength`:
+    https://github.com/pydantic/pydantic/blob/1642a816171707dd8c58da6fff8061a59348402c/pydantic/_internal/_known_annotated_metadata.py#L260-L270
+    """
 
     min_length: int | None
     max_length: int | None
 
-    @override
-    def __iter__(self) -> Iterator[annotated_types.BaseMetadata]:
-        if self.min_length is not None:
-            yield annotated_types.MinLen(self.min_length)
-        if self.max_length is not None:
-            yield annotated_types.MaxLen(self.max_length)
+    # Pydantic calls the hook positionally.
+    def __get_pydantic_core_schema__(  # noqa: PLR0917
+        self,
+        source_type: PythonType,
+        handler: GetCoreSchemaHandler,
+    ) -> CoreSchema:
+        """Bound the key count on a plain `dict` itself, and around the validator of a wrapper."""
+        schema = handler(source_type)
+        if schema["type"] == "dict":
+            # The `dict` validator stops once the map holds more valid keys than `maxProperties`
+            #  allows, rather than validating every value. mypy reads `schema` as a `Mapping`.
+            bounded: dict[str, Any] = {**schema}
+            if self.min_length is not None:
+                bounded["min_length"] = self.min_length
+            if self.max_length is not None:
+                bounded["max_length"] = self.max_length
+            return cast("CoreSchema", bounded)
+
+        # A `__get_pydantic_json_schema__` hook would also run on every subschema an outer hook
+        #  generates through its handler, such as a `patternProperties` branch. The update stays
+        #  on this schema only while this entry precedes that hook, as `_object_dict_annotation`
+        #  places it; listed after it, the bounds reach the branch too.
+        bounds = {"minProperties": self.min_length, "maxProperties": self.max_length}
+        return core_schema.no_info_wrap_validator_function(
+            self._validate,
+            schema,
+            metadata={
+                "pydantic_js_updates": {
+                    keyword: bound for keyword, bound in bounds.items() if bound is not None
+                },
+            },
+        )
+
+    # Pydantic calls the wrap validator positionally.
+    def _validate(  # noqa: PLR0917
+        self,
+        data: PythonType,
+        handler: core_schema.ValidatorFunctionWrapHandler,
+        /,
+    ) -> dict[Any, Any]:
+        # Refused before the wrapper checks any value. A `bytes` key and the `str` key it decodes
+        #  to count as two here: the wrapper merges them, or refuses the `bytes` key when a
+        #  pattern matches it once decoded. Only Python input has `bytes` keys.
+        if (
+            self.max_length is not None
+            and isinstance(data, Mapping)
+            and len(data) > self.max_length
+        ):
+            raise PydanticKnownError(
+                _TOO_LONG,
+                {"field_type": "Dictionary", "max_length": self.max_length, "actual_length": None},
+            )
+
+        value: dict[Any, Any] = handler(data)
+        count = len(value)
+        if self.min_length is not None and count < self.min_length:
+            raise PydanticKnownError(
+                _TOO_SHORT,
+                {"field_type": "Dictionary", "min_length": self.min_length, "actual_length": count},
+            )
+        return value
 
 
 _CONVERTER_METADATA: Final[tuple[type, ...]] = (
@@ -78,6 +147,7 @@ _CONVERTER_METADATA: Final[tuple[type, ...]] = (
     KeywordAfter,
     KeywordBefore,
     KeywordLength,
+    PatternKeys,
 )
 
 

@@ -502,6 +502,47 @@ class TestByTypeParameterization:
         assert instance.model_dump() == snapshot({"meta": {"a": "1", "b": "2"}})
 
     @pytest.mark.parametrize(
+        ("patterns", "target", "expected"),
+        [
+            pytest.param({"^p_": {}}, dict, ["a", "b", "p_c"], id="bare-dict"),
+            pytest.param({"^p_": {}}, dict[str, Any], ["a", "b", "p_c"], id="dict-any"),
+            pytest.param({"^p_": {}}, dict[str, str], ["b", "a", "p_c"], id="dict-value-type"),
+            pytest.param({}, dict[str, str], ["a", "b", "p_c"], id="empty-patterns"),
+        ],
+    )
+    def test_map_beside_pattern_properties_holds_any(
+        self,
+        *,
+        patterns: dict[str, Any],
+        target: type,
+        expected: list[str],
+    ) -> None:
+        """Beside a nonempty `patternProperties` the map is `dict[str, Any]`, not `dict[str, T]`."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {
+                    "meta": {
+                        "type": "object",
+                        "patternProperties": patterns,
+                        "additionalProperties": {"type": "string"},
+                    }
+                },
+                "required": ["meta"],
+            }
+        )
+
+        model = to_model(
+            schema,
+            rules=[
+                Rule(ByType(target), After(sorted_keys)),
+            ],
+        )
+
+        instance = model(meta={"b": "2", "a": "1", "p_c": "3"})
+        assert list(instance.model_dump()["meta"]) == expected
+
+    @pytest.mark.parametrize(
         "keyword",
         [
             pytest.param({"required": ["k"]}, id="required"),
