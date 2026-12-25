@@ -5,6 +5,7 @@ type; every other instance passes them (`bool` is not a number).
 See: https://json-schema.org/draft/2020-12/json-schema-validation#section-6
 """
 
+from collections.abc import Mapping
 from decimal import Decimal, localcontext
 from typing import Final, override
 
@@ -22,7 +23,7 @@ _INSTANCE_TYPES: Final[dict[DataType, tuple[type, ...]]] = {
     DataType.NUMBER: (int, float, Decimal),
     DataType.STRING: (str,),
     DataType.ARRAY: (list,),
-    DataType.OBJECT: (dict,),
+    DataType.OBJECT: (Mapping,),
 }
 
 

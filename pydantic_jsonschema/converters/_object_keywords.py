@@ -7,7 +7,7 @@ converter-aware ones (`dependentSchemas` / `patternProperties` / `propertyNames`
 `dict[str, ...]` runs them, and its object applicators, through `DictKeywords`.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Protocol, get_args, get_origin, override
 
 from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
@@ -57,7 +57,7 @@ def build_property_count_bounds(schema: Schema, /) -> ObjectCheck | None:
 
     def _check(data: PythonType) -> PythonType:
         # Non-mapping input is left for the normal type validation to reject.
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
 
         count: int = len(data)
@@ -89,7 +89,7 @@ def build_dependent_required(schema: Schema, /) -> ObjectCheck | None:
 
     def _check(data: PythonType) -> PythonType:
         # Non-mapping input is left for the normal type validation to reject.
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
 
         for trigger, required in dependent_required.items():
@@ -122,7 +122,7 @@ def build_undeclared_required(schema: Schema, /) -> ObjectCheck | None:
 
     def _check(data: PythonType) -> PythonType:
         # Non-mapping input is left for the normal type validation to reject.
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
 
         missing = [name for name in undeclared if name not in data]
