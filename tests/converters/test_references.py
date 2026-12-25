@@ -848,6 +848,116 @@ class TestRecursiveReferences:
         instance = model(a={"id": 1, "b": {"label": "x", "a": None}})
         assert instance.model_dump() == snapshot({"a": {"id": 1, "b": {"label": "x", "a": None}}})
 
+    @pytest.mark.parametrize(
+        "a_bases",
+        [
+            pytest.param([{"$ref": "#/$defs/B"}], id="direct"),
+            pytest.param([{"$ref": "#/$defs/C"}], id="through-another-def"),
+            pytest.param([{"allOf": [{"$ref": "#/$defs/B"}]}], id="through-an-inline-branch"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "a_field",
+        [
+            pytest.param({"$ref": "#/$defs/A"}, id="ref"),
+            pytest.param({"$ref": "#/$defs/A", "minProperties": 1}, id="ref-with-sibling"),
+            pytest.param({"allOf": [{"$ref": "#/$defs/A"}]}, id="all-of-ref"),
+        ],
+    )
+    def test_base_reached_through_a_field_is_built_once(
+        self,
+        *,
+        a_bases: list[SchemaRaw],
+        a_field: SchemaRaw,
+    ) -> None:
+        """A def inheriting from the def whose field points at it inherits the one built base."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"b": {"$ref": "#/$defs/B"}},
+                "required": ["b"],
+                "$defs": {
+                    "B": {
+                        "type": "object",
+                        "properties": {"a": a_field},
+                        "required": ["a"],
+                    },
+                    "C": {"allOf": [{"$ref": "#/$defs/B"}]},
+                    "A": {"allOf": a_bases, "properties": {"n": {"type": "integer"}}},
+                },
+            }
+        )
+
+        b_model = to_model(schema).model_fields["b"].annotation
+        assert isinstance(b_model, type)
+        a_model = b_model.model_fields["a"].annotation
+        assert isinstance(a_model, type)
+
+        assert b_model in a_model.__mro__
+
+    @pytest.mark.parametrize(
+        "prebuilt",
+        [
+            pytest.param(False, id="generated"),
+            pytest.param(True, id="prebuilt"),
+        ],
+    )
+    def test_deferred_field_keeps_its_def_beside_a_like_named_one(
+        self,
+        *,
+        prebuilt: bool,
+    ) -> None:
+        """A deferred field resolves to its own def, not to `ab`, whose name sanitizes alike."""
+
+        class Text(BaseModel):
+            value: str
+
+        defs: dict[str, SchemaRaw] = {
+            "Base": {"type": "object", "properties": {"child": {"$ref": "#/$defs/a-b"}}},
+            "a-b": {
+                "allOf": [{"$ref": "#/$defs/Base"}],
+                "properties": {"value": {"type": "integer"}},
+            },
+        }
+
+        if not prebuilt:
+            defs["ab"] = {"type": "object", "properties": {"value": {"type": "string"}}}
+
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"b": {"$ref": "#/$defs/Base"}},
+                "required": ["b"],
+                "$defs": defs,
+            }
+        )
+
+        model = to_model(
+            schema,
+            refs={"#/$defs/ab": Text} if prebuilt else None,
+        )
+
+        assert model(b={"child": {"value": 1}}).model_dump(exclude_none=True) == snapshot(
+            {"b": {"child": {"value": 1}}}
+        )
+
+    def test_field_to_defs_inheriting_each_other_raises_error(self) -> None:
+        """A field pointing at a def whose `allOf` bases loop back to it raises, not hangs."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"b": {"$ref": "#/$defs/B"}},
+                "$defs": {
+                    "B": {"type": "object", "properties": {"a": {"$ref": "#/$defs/A"}}},
+                    "A": {"allOf": [{"$ref": "#/$defs/C"}]},
+                    "C": {"allOf": [{"$ref": "#/$defs/A"}]},
+                },
+            }
+        )
+
+        with pytest.raises(SchemaReferenceError, match="inside its own definition"):
+            to_model(schema)
+
     def test_direct_self_referential_ref(self) -> None:
         """A direct (non-composition) optional `$ref` to the def being built defers correctly."""
         schema_raw: SchemaRaw = {
