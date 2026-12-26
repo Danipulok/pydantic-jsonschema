@@ -1,14 +1,13 @@
 """Tests for the `patternProperties` applicator."""
 
 import pytest
-from inline_snapshot import Is, snapshot
+from inline_snapshot import snapshot
 from pydantic import ValidationError
 
 from pydantic_jsonschema import (
     to_model,
 )
 from pydantic_jsonschema.schema import Schema
-from tests.builders.schemas import NEXT_MODEL_REF
 from tests.conftest import dump_errors
 
 __all__: list[str] = []
@@ -156,7 +155,7 @@ class TestPatternPropertiesJsonSchema:
                 "$defs": {
                     "Model": {
                         "additionalProperties": True,
-                        "properties": {"next": Is(NEXT_MODEL_REF)},
+                        "properties": {"next": {"$ref": "#/$defs/Model"}},
                         "title": "Model",
                         "type": "object",
                     }

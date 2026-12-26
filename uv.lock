@@ -1828,7 +1828,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "annotated-types", specifier = ">=0.6.0" },
-    { name = "pydantic", specifier = ">=2.13.0" },
+    { name = "pydantic", specifier = ">=2.14.0" },
 ]
 
 [package.metadata.requires-dev]

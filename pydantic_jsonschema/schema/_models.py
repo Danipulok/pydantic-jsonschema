@@ -9,10 +9,8 @@ from __future__ import annotations as _annotations
 from enum import StrEnum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveFloat
+from pydantic import MISSING, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveFloat
 from pydantic.alias_generators import to_camel
-
-from pydantic_jsonschema._compat import MISSING
 
 __all__ = [
     "DataType",
