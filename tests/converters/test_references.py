@@ -1414,6 +1414,7 @@ class TestReferenceSiblings:
             pytest.param({"examples": "x"}, id="annotation-not-a-list"),
             pytest.param({"minLength": "a"}, id="validating"),
             pytest.param({"allOf": {"minLength": 2}}, id="all-of-not-a-list"),
+            pytest.param({"required": [5]}, id="nested-value"),
         ],
     )
     def test_invalid_sibling_raises(self, *, sibling: SchemaRaw) -> None:

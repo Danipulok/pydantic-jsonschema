@@ -6,6 +6,7 @@ import pytest
 from inline_snapshot import snapshot
 from pydantic import AfterValidator, BaseModel, JsonValue, ValidationError
 from pydantic.functional_validators import ModelWrapValidatorHandler
+from pydantic_core import PydanticSerializationError
 
 from pydantic_jsonschema import SchemaConverter, formats, to_model
 from pydantic_jsonschema.rules import (
@@ -324,6 +325,27 @@ class TestDump:
         )
 
         assert instance.model_dump() == snapshot({"tags": "x,y", "created": "z"})
+
+    def test_error_in_an_optional_field_raises(self) -> None:
+        """A `Dump` rule raising inside an optional property fails the dump, never skipped."""
+        schema = Schema.model_validate(
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+            },
+        )
+
+        model = to_model(
+            schema,
+            rules=[
+                Rule(ByPath("/properties/name"), Dump(reject_value)),
+            ],
+        )
+
+        instance = model(name="secret")
+
+        with pytest.raises(PydanticSerializationError, match="rule rejected 'secret'"):
+            instance.model_dump_json()
 
 
 class TestMatchers:

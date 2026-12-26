@@ -20,6 +20,11 @@ simple as:
 
 This installs the `pydantic_jsonschema` package with [`pydantic`](https://docs.pydantic.dev/) as the only core dependency.
 
+It needs `pydantic` `2.14.0` or later. On `pydantic` `2.13`, a [`Dump` rule](rules.md#annotation-actions)
+that raised inside an optional property could be skipped, and the raw value was dumped instead.
+From `2.14.0` the error reaches the caller as `PydanticSerializationError`, so a project pinned to
+`pydantic` `2.13` upgrades it together with this package.
+
 ## Third-party validator libraries
 
 All built-in format validators work with zero extra dependencies.

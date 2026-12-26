@@ -284,8 +284,7 @@ def _check_siblings(
         Schema.model_validate(siblings)
     except ValidationError as er:
         error = er.errors()[0]
-        # Only the keyword: below `pydantic` 2.14 the location goes on into the union member,
-        #  `title.str` for `title: 5`.
+        # Only the keyword, without the path into its value: `required` for `required: [5]`.
         keyword: str = str(error["loc"][0])
         msg: str = f"Invalid keyword beside `{_REF_KEY}` at `{keyword}`: {error['msg']}"
         raise SchemaReferenceError(

@@ -196,7 +196,7 @@ test-fix-snapshots:
     uv run pytest --inline-snapshot=fix
 
 # The dependency FLOOR: `--resolution lowest-direct` re-resolves direct deps to their declared
-#  minimums (e.g. `pydantic>=2.13.0` -> `2.13.0`), proving the floor actually resolves and passes.
+#  minimums (e.g. `pydantic>=2.14.0` -> `2.14.0`), proving the floor actually resolves and passes.
 #  No coverage gate.
 #
 # `--isolated` runs in a fresh environment and resolves without writing `uv.lock`, which a plain

@@ -33,18 +33,18 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # Imported directly. `0.4.0` has every name we use, but `pydantic` `2.13.0` requires `0.6.0`,
+    # Imported directly. `0.4.0` has every name we use, but `pydantic` `2.14.0` requires `0.6.0`,
     #  so a lower floor would never resolve and `just test-floor` would not run it.
-    #  https://github.com/pydantic/pydantic/blob/46bf4fa648af3a1fbf4603a37f210e9d9c618357/pyproject.toml#L48
+    #  https://github.com/pydantic/pydantic/blob/fcdefa7198c4fc94a22eecf1a5b7926e20b9fc8a/pyproject.toml#L48
     "annotated-types>=0.6.0",
-    # `2.12.0` is the floor for the `MISSING` sentinel (see `pydantic_jsonschema/_compat.py`),
-    #  but `2.12.x` emits `PydanticSerializationUnexpectedValue` warnings on every
-    #  `Schema.model_dump()` with nested schemas. Clean from `2.13.0`.
+    # `2.14.0` is the first release that exports `MISSING` from `pydantic` itself, and the first
+    #  that raises a serializer error inside an optional field: `2.13` can turn it into a warning
+    #  and dump the field again by inference, so the failed `Dump` rule is skipped and the raw
+    #  value comes out.
     #
-    # Reproduce on `2.12.5`:
-    #   uv run --with 'pydantic==2.12.5' -m pytest -q
-    #   # -> 449 passed, 5 warnings (Expected 'MISSING' sentinel)
-    "pydantic>=2.13.0",
+    # Reproduce: `{'x': 'raw'}` on `2.13.5`, `PydanticSerializationError` on `2.14.0`.
+    #   uv run --isolated --no-project --with 'pydantic==2.13.5' python -c 'from typing import Annotated; from pydantic import PlainSerializer, create_model; from pydantic_core import MISSING; print(create_model("M", x=(Annotated[str, PlainSerializer(lambda value: 1 / 0)] | MISSING, MISSING))(x="raw").model_dump())'
+    "pydantic>=2.14.0",
 ]
 
 [project.urls]
