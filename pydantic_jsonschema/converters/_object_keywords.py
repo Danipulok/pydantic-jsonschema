@@ -10,11 +10,10 @@ converter-aware ones (`dependentSchemas` / `patternProperties` / `propertyNames`
 from collections.abc import Sequence
 from typing import Annotated, Any, Protocol, get_args, get_origin, override
 
-from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
+from pydantic import MISSING, GetCoreSchemaHandler, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 
-from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.applicators import IfType, ObjectApplicator
 from pydantic_jsonschema.schema import Schema
 

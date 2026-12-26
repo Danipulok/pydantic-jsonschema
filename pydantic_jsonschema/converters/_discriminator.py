@@ -7,7 +7,8 @@ probing `OneOf` validator.
 
 from types import NoneType
 
-from pydantic_jsonschema._compat import MISSING
+from pydantic import MISSING
+
 from pydantic_jsonschema.schema import DataType, Reference, Schema
 
 from ._utils import unwrap

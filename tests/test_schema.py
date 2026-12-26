@@ -5,9 +5,8 @@ from typing import Any
 
 import pytest
 from inline_snapshot import snapshot
-from pydantic import ValidationError
+from pydantic import MISSING, ValidationError
 
-from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.schema import DataType, Reference, Schema
 from tests.conftest import SchemaRaw
 

@@ -16,9 +16,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from pydantic import ValidationError
+from pydantic import MISSING, ValidationError
 
-from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.exceptions import SchemaReferenceError
 from pydantic_jsonschema.schema import Reference, Schema
 

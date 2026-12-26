@@ -7,7 +7,8 @@ See: https://json-schema.org/draft/2020-12/json-schema-validation#section-6
 
 from typing import Final
 
-from pydantic_jsonschema._compat import MISSING
+from pydantic import MISSING
+
 from pydantic_jsonschema.schema import DataType, Schema
 
 __all__ = [

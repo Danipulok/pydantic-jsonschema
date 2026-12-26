@@ -4,13 +4,12 @@ from typing import Annotated, Final
 
 import pytest
 from inline_snapshot import snapshot
-from pydantic import BaseModel, JsonValue, StringConstraints, ValidationError
+from pydantic import MISSING, BaseModel, JsonValue, StringConstraints, ValidationError
 
 from pydantic_jsonschema import (
     SchemaConverter,
     to_model,
 )
-from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.exceptions import SchemaConversionError, SchemaReferenceError
 from pydantic_jsonschema.schema import Reference, Schema
 from tests.conftest import SchemaRaw
