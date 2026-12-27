@@ -71,7 +71,7 @@ body:
 
       placeholder: |
         Python: 3.14.0
-        Pydantic: 2.13.0
+        Pydantic: 2.14.0
         Pydantic JSON Schema: 1.0.0
     validations:
       required: false

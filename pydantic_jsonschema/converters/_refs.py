@@ -16,9 +16,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from pydantic import ValidationError
+from pydantic import MISSING, ValidationError
 
-from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.exceptions import SchemaReferenceError
 from pydantic_jsonschema.schema import Reference, Schema
 
@@ -284,8 +283,7 @@ def _check_siblings(
         Schema.model_validate(siblings)
     except ValidationError as er:
         error = er.errors()[0]
-        # Only the keyword: below `pydantic` 2.14 the location goes on into the union member,
-        #  `title.str` for `title: 5`.
+        # Only the keyword, without the path into its value: `required` for `required: [5]`.
         keyword: str = str(error["loc"][0])
         msg: str = f"Invalid keyword beside `{_REF_KEY}` at `{keyword}`: {error['msg']}"
         raise SchemaReferenceError(

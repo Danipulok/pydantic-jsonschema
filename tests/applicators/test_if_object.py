@@ -323,13 +323,16 @@ class TestIfObject:
         with pytest.raises(ValidationError) as exc_info:
             model.model_validate({"root": {"value": 1, "child": {}}})
 
-        # `root` and `child` are optional, so their annotation is a union with `MISSING`, whose
-        #  error list and locations differ between the supported `pydantic` versions.
-        missing = [
-            error["loc"][-1] for error in dump_errors(exc_info.value) if error["type"] == "missing"
-        ]
-
-        assert missing == ["value"]
+        assert dump_errors(exc_info.value) == snapshot(
+            [
+                {
+                    "type": "missing",
+                    "loc": ("root", "child", "value"),
+                    "msg": "Field required",
+                    "input": {},
+                }
+            ]
+        )
 
     def test_object_keywords_recursive_dict_def(self) -> None:
         """Test an untyped `dict`-shaped `$defs` body referencing itself is checked."""

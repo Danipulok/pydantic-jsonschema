@@ -2,7 +2,8 @@
 
 from typing import Any, Union, cast
 
-from pydantic_jsonschema._compat import MISSING
+from pydantic import MISSING
+
 from pydantic_jsonschema.schema import Schema
 
 __all__ = [

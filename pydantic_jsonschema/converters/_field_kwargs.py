@@ -5,8 +5,8 @@ from types import EllipsisType
 from typing import Any, Final, TypedDict
 
 import annotated_types
+from pydantic import MISSING
 
-from pydantic_jsonschema._compat import MISSING
 from pydantic_jsonschema.schema import DataType, Schema
 
 from ._type_keywords import pins_type
