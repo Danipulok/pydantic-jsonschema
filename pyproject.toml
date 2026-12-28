@@ -33,9 +33,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # Imported directly. `0.4.0` has every name we use, but `pydantic` `2.14.0` requires `0.6.0`,
+    # Imported directly. `0.4.0` has every name we use, but `pydantic` `2.14.2` requires `0.6.0`,
     #  so a lower floor would never resolve and `just test-floor` would not run it.
-    #  https://github.com/pydantic/pydantic/blob/fcdefa7198c4fc94a22eecf1a5b7926e20b9fc8a/pyproject.toml#L48
+    #  https://github.com/pydantic/pydantic/blob/aa540acc29960fb394312cf97d888c99f9686814/pyproject.toml#L48
     "annotated-types>=0.6.0",
     # `2.14.0` is the first release that exports `MISSING` from `pydantic` itself, and the first
     #  that raises a serializer error inside an optional field: `2.13` can turn it into a warning
@@ -44,7 +44,11 @@ dependencies = [
     #
     # Reproduce: `{'x': 'raw'}` on `2.13.5`, `PydanticSerializationError` on `2.14.0`.
     #   uv run --isolated --no-project --with 'pydantic==2.13.5' python -c 'from typing import Annotated; from pydantic import PlainSerializer, create_model; from pydantic_core import MISSING; print(create_model("M", x=(Annotated[str, PlainSerializer(lambda value: 1 / 0)] | MISSING, MISSING))(x="raw").model_dump())'
-    "pydantic>=2.14.0",
+    #
+    # `2.14.2` is the first whose `dict` validator stops once a map holds more valid keys than
+    #  `max_length` allows, instead of validating every value first; `maxProperties` relies on it:
+    #  https://github.com/pydantic/pydantic/releases/tag/v2.14.2
+    "pydantic>=2.14.2",
 ]
 
 [project.urls]
