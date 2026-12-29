@@ -2020,7 +2020,10 @@ class SchemaConverter:
                 item_type = self._child_annotation(schema.items)
         list_annotation = list[item_type]  # type: ignore[valid-type]
 
-        # `uniqueItems` is stateless; `contains` / `prefixItems` need the converter.
+        # `uniqueItems` runs before `PrefixItems`, so it compares the items as the input gave
+        #  them. `PrefixItems` coerces each position by its own type: after it, a `date` string
+        #  and the same string would differ, and two distinct integers past 2**53 at `number`
+        #  positions would become one float.
         metadata: list[PythonType] = array_metadata(schema)
         if prefix_items is not None:
             metadata.append(prefix_items)
