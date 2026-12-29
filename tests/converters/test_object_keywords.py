@@ -1,16 +1,18 @@
 """Tests for object-keyword validators (`minProperties` / `dependentRequired` / `required`)."""
 
+import itertools
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import Any
 
 import pytest
-from inline_snapshot import Is, snapshot
+from inline_snapshot import snapshot
 from pydantic import ValidationError
 
 from pydantic_jsonschema import (
     to_model,
 )
 from pydantic_jsonschema.schema import Schema
-from tests.builders.schemas import TOO_LONG_DICT_MESSAGE
 from tests.conftest import SchemaRaw, dump_errors
 
 __all__: list[str] = []
@@ -18,6 +20,17 @@ __all__: list[str] = []
 
 class TestPropertyCount:
     """Tests for `minProperties` / `maxProperties` enforcement."""
+
+    def test_min_properties_object_on_any_mapping(self) -> None:
+        """Test `minProperties` on an object model counts the keys of any mapping input."""
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"a": {"type": "integer"}}, "minProperties": 2}
+        )
+
+        model = to_model(schema)
+
+        with pytest.raises(ValidationError, match="at least `2` properties"):
+            model.model_validate(MappingProxyType({"a": 1}))
 
     def test_min_properties_object(self) -> None:
         """Test `minProperties` on an object with declared properties."""
@@ -116,11 +129,128 @@ class TestPropertyCount:
                 {
                     "type": "too_long",
                     "loc": (),
-                    "msg": Is(TOO_LONG_DICT_MESSAGE),
+                    "msg": "Dictionary should have at most 2 items after validation, not more",
                     "input": {"a": 1, "b": 2, "c": 3},
                 }
             ]
         )
+
+    @pytest.mark.parametrize(
+        "nested",
+        [
+            pytest.param(False, id="root"),
+            pytest.param(True, id="nested"),
+        ],
+    )
+    def test_property_count_round_trip_beside_patterns(self, *, nested: bool) -> None:
+        """Test the bounds check and dump as a `dict`'s do beside `patternProperties`."""
+        counted = {
+            "type": "object",
+            "patternProperties": {"^x": {"type": "string", "minLength": 1}},
+            "additionalProperties": {"type": "integer"},
+            "minProperties": 1,
+            "maxProperties": 2,
+        }
+
+        raw = {"type": "object", "properties": {"p": counted}} if nested else counted
+        model = to_model(Schema.model_validate(raw))
+        json_schema = model.model_json_schema()
+        dumped = to_model(Schema.model_validate(json_schema))
+
+        node = json_schema["properties"]["p"] if nested else json_schema
+        assert node["patternProperties"] == {"^x": {"type": "string", "minLength": 1}}
+
+        messages: list[str] = []
+        for checked, invalid in itertools.product((model, dumped), ({}, {"a": 1, "b": 2, "c": 3})):
+            with pytest.raises(ValidationError) as exc_info:
+                checked.model_validate({"p": invalid} if nested else invalid)
+            messages.extend(error["msg"] for error in exc_info.value.errors())
+
+        assert messages == 2 * [
+            "Dictionary should have at least 1 item after validation, not 0",
+            "Dictionary should have at most 2 items after validation, not more",
+        ]
+
+    @pytest.mark.parametrize(
+        "bounds",
+        [
+            {"minProperties": 1},
+            {"maxProperties": 2},
+        ],
+    )
+    def test_one_property_bound_dumps_alone(self, bounds: dict[str, int]) -> None:
+        """Test a map with one bound dumps that bound and no other."""
+        model = to_model(
+            Schema.model_validate(
+                {"type": "object", "additionalProperties": {"type": "integer"}, **bounds}
+            )
+        )
+
+        assert model.model_json_schema() == {
+            "additionalProperties": {"type": "integer"},
+            "title": "Model",
+            "type": "object",
+            **bounds,
+        }
+
+    @pytest.mark.parametrize(
+        "patterns",
+        [
+            {},
+            {"patternProperties": {"^p_": {}}},
+        ],
+    )
+    def test_max_properties_stops_before_later_values(self, patterns: dict[str, Any]) -> None:
+        """Test a map of valid values past `maxProperties` is refused before its later values."""
+        model = to_model(
+            Schema.model_validate(
+                {
+                    "type": "object",
+                    "additionalProperties": {"type": "integer"},
+                    "maxProperties": 1,
+                    **patterns,
+                }
+            )
+        )
+
+        with pytest.raises(ValidationError) as exc_info:
+            model.model_validate({"a": 1, "b": 2, "c": "z"})
+
+        assert dump_errors(exc_info.value) == snapshot(
+            [
+                {
+                    "type": "too_long",
+                    "loc": (),
+                    "msg": "Dictionary should have at most 1 item after validation, not more",
+                    "input": {"a": 1, "b": 2, "c": "z"},
+                }
+            ]
+        )
+
+    def test_max_properties_counts_any_mapping(self) -> None:
+        """Test a mapping that is not a `dict` beside `patternProperties` is counted too."""
+        model = to_model(
+            Schema.model_validate(
+                {
+                    "type": "object",
+                    "properties": {
+                        "m": {
+                            "type": "object",
+                            "patternProperties": {"^p_": {}},
+                            "additionalProperties": {"type": "integer"},
+                            "maxProperties": 1,
+                        },
+                    },
+                }
+            )
+        )
+
+        data = {"m": MappingProxyType({"a": 1, "b": 2})}
+
+        with pytest.raises(ValidationError) as exc_info:
+            model.model_validate(data)
+
+        assert [error["type"] for error in exc_info.value.errors()] == snapshot(["too_long"])
 
 
 class TestDependentRequired:
@@ -227,6 +357,7 @@ class TestObjectWithoutProperties:
         ("keywords", "valid", "invalid"),
         [
             pytest.param({"required": ["a"]}, {"a": 1}, {"b": 1}, id="required"),
+            pytest.param({"minProperties": 1}, {"a": 1}, {}, id="min-properties"),
             pytest.param(
                 {"dependentRequired": {"a": ["b"]}},
                 {"a": 1, "b": 2},
@@ -255,6 +386,7 @@ class TestObjectWithoutProperties:
             pytest.param({"additionalProperties": {"type": "integer"}}, id="schema-values"),
         ],
     )
+    @pytest.mark.parametrize("container", [dict, MappingProxyType])
     def test_nested_object_keyword(
         self,
         *,
@@ -262,8 +394,9 @@ class TestObjectWithoutProperties:
         valid: dict[str, Any],
         invalid: dict[str, Any],
         values: SchemaRaw,
+        container: Callable[[dict[str, Any]], Mapping[str, Any]],
     ) -> None:
-        """Test a nested object with no `properties` checks its object keywords and stays a dict."""
+        """Test a nested object with no `properties` checks its object keywords on any mapping."""
         schema = Schema.model_validate(
             {
                 "type": "object",
@@ -274,12 +407,47 @@ class TestObjectWithoutProperties:
 
         model = to_model(schema)
 
-        instance = model.model_validate({"p": valid})
+        instance = model.model_validate({"p": container(valid)})
         assert type(vars(instance)["p"]) is dict
         assert instance.model_dump() == {"p": valid}
 
+        data: dict[str, Mapping[str, Any]] = {"p": container(invalid)}
+
         with pytest.raises(ValidationError):
-            model.model_validate({"p": invalid})
+            model.model_validate(data)
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            pytest.param({}, id="untyped"),
+            pytest.param({"anyOf": [{}]}, id="any-of"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("keywords", "invalid"),
+        [
+            pytest.param({"required": ["y"]}, {}, id="required"),
+            pytest.param({"properties": {"y": {"type": "string"}}}, {"y": 1}, id="properties"),
+        ],
+    )
+    def test_untyped_object_keyword_on_any_mapping(
+        self,
+        *,
+        host: SchemaRaw,
+        keywords: SchemaRaw,
+        invalid: dict[str, Any],
+    ) -> None:
+        """Test object keywords beside a host that is not an object check any mapping input."""
+        schema = Schema.model_validate(
+            {"type": "object", "properties": {"p": {**host, **keywords}}, "required": ["p"]}
+        )
+
+        model = to_model(schema)
+
+        data: dict[str, Mapping[str, Any]] = {"p": MappingProxyType(invalid)}
+
+        with pytest.raises(ValidationError):
+            model.model_validate(data)
 
     def test_root_object_keyword(self) -> None:
         """Test a root object with schema-valued `additionalProperties` checks `required`."""

@@ -3,6 +3,7 @@
 See: https://json-schema.org/draft/2020-12/json-schema-core#section-10.2.2.4
 """
 
+from collections.abc import Mapping
 from typing import override
 
 from pydantic import GetJsonSchemaHandler, TypeAdapter
@@ -73,7 +74,7 @@ class DependentSchemas(ObjectApplicator):
         :returns: The input unchanged when every triggered subschema validates.
         :raises ValueError: When a present property's subschema does not validate the instance.
         """
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
 
         for trigger, adapter in self._get_adapters().items():

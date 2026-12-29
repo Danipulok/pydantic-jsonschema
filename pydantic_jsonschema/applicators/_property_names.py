@@ -3,6 +3,7 @@
 See: https://json-schema.org/draft/2020-12/json-schema-core#section-10.3.2.4
 """
 
+from collections.abc import Mapping
 from typing import override
 
 from pydantic import GetJsonSchemaHandler, TypeAdapter
@@ -66,7 +67,7 @@ class PropertyNames(ObjectApplicator):
         :returns: The input unchanged when every name validates.
         :raises ValueError: When a property name does not validate against the subschema.
         """
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
 
         adapter = self._get_adapter()

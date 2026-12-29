@@ -1,5 +1,6 @@
 """Tests for converter `Annotated` metadata helpers."""
 
+from collections.abc import Callable, Hashable
 from typing import Annotated, get_args, get_origin
 
 import annotated_types
@@ -7,6 +8,9 @@ import pytest
 from pydantic import AfterValidator, JsonValue
 
 from pydantic_jsonschema.converters._metadata import (
+    KeywordAfter,
+    KeywordBefore,
+    KeywordLength,
     _ensure_unique_items,
     annotate,
     array_metadata,
@@ -56,16 +60,50 @@ class TestArrayMetadata:
         assert array_metadata(Schema.model_validate(schema_raw)) == []
 
 
+class TestKeywordIdentity:
+    """Tests for the identity equality of the checks the converter adds."""
+
+    @pytest.mark.parametrize(
+        "make",
+        [
+            pytest.param(lambda: KeywordAfter(len), id="after"),
+            pytest.param(lambda: KeywordBefore(len), id="before"),
+            pytest.param(
+                lambda: KeywordLength(
+                    min_length=1,
+                    max_length=None,
+                ),
+                id="length",
+            ),
+        ],
+    )
+    def test_equal_checks_stay_apart(self, make: Callable[[], Hashable]) -> None:
+        """Two checks built alike are unequal, so `Annotated` never shares one between nodes."""
+        first, second = make(), make()
+
+        assert first != second
+        assert Annotated[list[int], first] is not Annotated[list[int], second]
+
+
 class TestObjectDictMetadata:
     """Tests for `object_dict_metadata`: length metadata for `min` / `maxProperties`."""
 
     def test_bounds_produce_len_metadata(self) -> None:
-        """`minProperties` / `maxProperties` map to `MinLen` / `MaxLen`."""
+        """`minProperties` / `maxProperties` map to one `KeywordLength`."""
         metadata = object_dict_metadata(
             Schema.model_validate({"type": "object", "minProperties": 1, "maxProperties": 3})
         )
 
-        assert metadata == [annotated_types.MinLen(1), annotated_types.MaxLen(3)]
+        assert [type(item) for item in metadata] == [KeywordLength]
+        assert (metadata[0].min_length, metadata[0].max_length) == (1, 3)
+
+    def test_zero_lower_bound_is_kept(self) -> None:
+        """`minProperties: 0` is still kept, so the dump keeps it."""
+        metadata = object_dict_metadata(
+            Schema.model_validate({"type": "object", "minProperties": 0})
+        )
+
+        assert (metadata[0].min_length, metadata[0].max_length) == (0, None)
 
     def test_no_bounds_no_metadata(self) -> None:
         """Without property bounds there is no metadata."""

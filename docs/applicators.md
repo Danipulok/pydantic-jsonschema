@@ -35,21 +35,23 @@ them directly on your own Pydantic models.
 | `prefixItems` | `PrefixItems` | array items by position |
 | `patternProperties` | `PatternProperties` | property values whose name matches a regex |
 | `propertyNames` | `PropertyNames` | every property name |
-| object keywords without `type` | `IfObject` | the whole instance, when it is an object |
+| `additionalProperties` beside `properties`, or `false` beside `patternProperties` | `AdditionalProperties` | the values of properties no `properties` name and no pattern matches |
+| object keywords without `type`, beside a `type` list, `anyOf` / `oneOf`, `enum` or `const` | `IfObject` | the whole instance, when it is an object |
 | number / string / array keywords that `type` does not pin | `IfType` | the whole instance, when it is of the keywords' type |
 
 `Not`, `OneOf`, `AllOf`, `IfThenElse` and `DependentSchemas` are *in-place* applicators (they
-apply to the whole instance); `Contains`, `PrefixItems`, `PatternProperties` and `PropertyNames`
-are *child* applicators (they apply to items, property values, or names). `IfType` carries the
-keywords of one type on a schema whose `type` does not pin it (no `type`, a `type` list, `enum`,
-`anyOf`) and applies them to instances of that type only, as the spec does; `IfObject` is the
-`IfType` for object keywords.
+apply to the whole instance); `Contains`, `PrefixItems`, `PatternProperties`, `PropertyNames` and
+`AdditionalProperties` are *child* applicators (they apply to items, property values, or names).
+`IfType` carries the keywords of one type on a schema whose `type` does not pin it (no `type`, a
+`type` list, `enum`, `anyOf`) and applies them to instances of that type only, as the spec does;
+`IfObject` is the `IfType` for object keywords.
 
 ## What is not here
 
-`anyOf`, `properties`, `items`, `additionalProperties`, and `allOf` over object models are
-applicators too, but each has a native Pydantic equivalent (inheritance, `Union`, and model
-fields), so the converter expresses them directly instead of through a class here. See the
+`anyOf`, `properties`, `items`, `additionalProperties` on its own, and `allOf` over object models
+are applicators too, but each has a native Pydantic equivalent (inheritance, `Union`, model
+fields, a model's `extra` setting and a `dict` value type), so the converter expresses them
+directly instead of through a class here. See the
 [conversion map](converters.md#conversion-map).
 
 ## How they work
