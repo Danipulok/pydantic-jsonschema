@@ -130,6 +130,26 @@ Use this table as the quick reference for what each JSON Schema feature becomes.
 | `format` with validators                     | configured format validation                | see [Formats](formats.md)           |
 | `title`, `model_name`, `default_model_name`  | generated class name                        | `User`, `CustomUser`, `Model`       |
 
+`uniqueItems` compares the items as JSON values: a boolean never equals a number, while `1`
+and `1.0` are the same number. So `[true, 1]` passes and `[1, 1.0]` fails.
+
+Beside `items` without `prefixItems` in the same schema it compares the items `items`
+validated, so against `"items": {"type": "number"}` the input `[true, 1]` reads as `[1.0, 1.0]`
+and fails. Everywhere else, beside `prefixItems` too, it compares the input as given. The other
+way round, beside `items` again, items that may be a boolean or a number can read `1.0` as
+`true`: against `"items": {"enum": [1, true]}`, or `{"type": ["boolean", "integer"]}` or an
+`anyOf` of the two with the boolean listed first, `[1, 1.0]` reads as `[1, true]` and passes.
+For the `type` and `anyOf` forms, list the integer first, which reads `1.0` as `1`; an `enum`
+with the number written `1` reads `1.0` as `true` either way, so check for duplicates yourself.
+An `enum` listing `1.0` before `true` reads `true` as `1.0`, so `[true, 1]` fails there.
+
+In a schema that says `"type": "array"`, `uniqueItems` beside an `anyOf`, `oneOf`, `enum` or
+`const` is not checked yet, so `["a", "a"]` passes there.
+
+An object counts only the properties the input gave: a `default` fills a missing property in
+the validated value but is not compared, as JSON Schema never changes the input. So with
+`"a": {"default": 1}`, `[{}, {"a": 1}]` passes, even though both items read back as `{"a": 1}`.
+
 ## Unknown Keywords
 
 All JSON Schema 2020-12 validation and applicator keywords are enforced on conversion.

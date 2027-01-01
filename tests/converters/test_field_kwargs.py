@@ -1,5 +1,7 @@
 """Tests for field constraints, defaults, and `FieldInfo` metadata."""
 
+import datetime as dt
+import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -169,6 +171,128 @@ class TestConstraints:
                 }
             ]
         )
+
+    def test_unique_items_json_instance_equality(self) -> None:
+        """Test `uniqueItems` counts a boolean and a number as distinct, `1` and `1.0` as equal."""
+        model = to_model(Schema.model_validate({"type": "array", "uniqueItems": True}))
+
+        assert model.model_validate_json("[true, 1, false, 0]").model_dump() == snapshot(
+            [True, 1, False, 0]
+        )
+
+        with pytest.raises(ValidationError, match="Array items must be unique"):
+            model.model_validate_json("[1, 1.0]")
+
+    def test_unique_items_typed_object_items(self) -> None:
+        """Test `uniqueItems` compares typed object items by JSON value, not Python `==`."""
+        model = to_model(
+            Schema.model_validate(
+                {
+                    "type": "array",
+                    "uniqueItems": True,
+                    "items": {"type": "object", "properties": {"a": {"default": 1}}},
+                },
+            ),
+        )
+
+        assert model.model_validate_json('[{"a": true}, {"a": 1}]').model_dump() == snapshot(
+            [{"a": True}, {"a": 1}]
+        )
+
+        assert model.model_validate_json('[{}, {"a": 1}]').model_dump() == snapshot(
+            [{"a": 1}, {"a": 1}]
+        )
+
+        with pytest.raises(ValidationError, match="Array items must be unique"):
+            model.model_validate_json('[{"a": 1}, {"a": 1.0}]')
+
+    @pytest.mark.parametrize(
+        ("item_format", "item_type", "text"),
+        [
+            pytest.param("date", dt.date, '["2020-01-01", "2020-01-02"]', id="date"),
+            pytest.param("time", dt.time, '["10:00:00", "11:00:00"]', id="time"),
+            pytest.param(
+                "date-time",
+                dt.datetime,
+                '["2020-01-01T00:00:00Z", "2020-01-01T01:00:00Z"]',
+                id="date-time",
+            ),
+            pytest.param("duration", dt.timedelta, '["P1D", "P2D"]', id="duration"),
+        ],
+    )
+    def test_unique_items_strict_json_parses_format_items(
+        self,
+        item_format: str,
+        item_type: type,
+        text: str,
+    ) -> None:
+        """Test `uniqueItems` leaves strict JSON parsing of format items to their type."""
+        schema = Schema.model_validate(
+            {
+                "type": "array",
+                "uniqueItems": True,
+                "items": {"type": "string", "format": item_format},
+            },
+        )
+
+        model = to_model(schema, formats={item_format: item_type})
+
+        result = model.model_validate_json(text, strict=True)
+
+        assert [type(item) for item in result.model_dump()] == [item_type, item_type]
+
+    @pytest.mark.parametrize(
+        ("name", "text"),
+        [
+            pytest.param(
+                "a",
+                '[{"model_config": 1}, {"model_config": 2}]',
+                id="extra-model-config",
+            ),
+            pytest.param(
+                "a",
+                '[{"__class__": 1}, {"__class__": 2}]',
+                id="extra-dunder",
+            ),
+            pytest.param(
+                "a-b",
+                '[{"a-b": 1, "a_b": 2}, {"a-b": 1, "a_b": 3}]',
+                id="hyphenated-field-beside-extra",
+            ),
+        ],
+    )
+    def test_unique_items_attribute_named_keys(
+        self,
+        name: str,
+        text: str,
+    ) -> None:
+        """Test `uniqueItems` reads a key named like a model attribute as the value sent."""
+        model = to_model(
+            Schema.model_validate(
+                {
+                    "type": "array",
+                    "uniqueItems": True,
+                    "items": {"type": "object", "properties": {name: {}}},
+                },
+            ),
+        )
+
+        assert model.model_validate_json(text).model_dump(by_alias=True) == json.loads(text)
+
+    def test_unique_items_attribute_named_extra_equal(self) -> None:
+        """Test `uniqueItems` rejects two items equal in an extra named like a model method."""
+        model = to_model(
+            Schema.model_validate(
+                {
+                    "type": "array",
+                    "uniqueItems": True,
+                    "items": {"type": "object", "properties": {"a": {}}},
+                },
+            ),
+        )
+
+        with pytest.raises(ValidationError, match="Array items must be unique"):
+            model.model_validate_json('[{"a": 1, "copy": 1}, {"a": 1, "copy": 1}]')
 
     def test_unique_items_false_is_noop(self) -> None:
         """Test `uniqueItems: false` imposes no constraint."""

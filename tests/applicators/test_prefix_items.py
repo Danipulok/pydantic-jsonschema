@@ -1,5 +1,7 @@
 """Tests for the `prefixItems` applicator."""
 
+import datetime as dt
+
 import pytest
 from inline_snapshot import snapshot
 from pydantic import ValidationError
@@ -80,6 +82,37 @@ class TestPrefixItems:
                 }
             ]
         )
+
+    def test_unique_items_compares_the_input(self) -> None:
+        """Test `uniqueItems` refuses equal items that `prefixItems` would coerce apart."""
+        schema = Schema.model_validate(
+            {
+                "type": "array",
+                "uniqueItems": True,
+                "prefixItems": [{"type": "string", "format": "date"}, {"type": "string"}],
+            }
+        )
+
+        model = to_model(schema, formats={"date": dt.date})
+
+        with pytest.raises(ValidationError, match="Array items must be unique"):
+            model.model_validate(["2020-01-01", "2020-01-01"])
+
+    def test_unique_items_keeps_large_integers_apart(self) -> None:
+        """Test `uniqueItems` accepts distinct integers that `prefixItems` would coerce together."""
+        schema = Schema.model_validate(
+            {
+                "type": "array",
+                "uniqueItems": True,
+                "prefixItems": [{"type": "number"}, {"type": "number"}],
+            }
+        )
+
+        model = to_model(schema)
+
+        result = model.model_validate([2**53, 2**53 + 1])
+
+        assert result.model_dump() == snapshot([9007199254740992.0, 9007199254740992.0])
 
     def test_prefix_items_ref(self) -> None:
         """Test a `prefixItems` entry pointing at a `$ref` (resolved via the bound namespace)."""
